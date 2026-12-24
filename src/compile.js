@@ -9,13 +9,13 @@ const DEG = Math.PI / 180, STEP = 0.5, DT = 0.05;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
 const turn = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 
-/** flight: src/flight.js。line: [経度, 緯度] の列。ground(lng, lat): 誇張した後の地面の高さ m。tilt: 縦長の画面で、少し下を見る角度。 */
+/** flight: direct.js が決めた飛び方。line: [経度, 緯度] の列。ground(lng, lat): 誇張した後の地面の高さ m。tilt: 縦長の画面で、少し下を見る角度。 */
 export function compile(flight, line, ground, { tilt = 0 } = {}) {
   const map = plane(line[line.length >> 1][1]);
-  let p = resample((flight.from ? [flight.from, ...line] : line).map(map.in), STEP);
+  let p = resample(line.map(map.in), STEP);
   // 見どころの周りを回る円弧を、線に差し込む。ならすと円は縮むので、その分を先に広げておく。
   const base = p, wide = (s) => s.r * Math.exp((1.5 * s.height) ** 2 / (2 * s.r * s.r));
-  const arcs = flight.sights.map((s) => (s.kind ? rounding(base, STEP, { at: map.in(s.at), kind: s.kind, r: s.r }) : null));
+  const arcs = flight.sights.map((s) => (s.kind ? rounding(base, STEP, { at: map.in(s.at), kind: s.kind, r: s.r, land: flight.land }) : null));
   flight.sights.forEach((s, i) => { if (arcs[i]) p = resample(detour(p, { ...arcs[i], r: wide(s) }), STEP); });
   const way = scales(p, STEP);
   const mid = ({ at, from, to }, r) => { const a = ((from + to) / 2) * DEG; return [at[0] + r * Math.sin(a), at[1] + r * Math.cos(a)]; };
@@ -45,13 +45,13 @@ export function compile(flight, line, ground, { tilt = 0 } = {}) {
     let bearing = ahead, pitch = flight.pitch;
     stops.forEach((s, k) => {
       if (!s.look && !s.kind) return;
-      const l = map.in(s.look ?? s.at), t0 = beat.when(lows[k].u0), t1 = beat.when(lows[k].u1), [lead, tail] = s.swing ?? [2, 2.6];
+      const l = map.in(s.look ?? s.at), t0 = beat.when(lows[k].u0), t1 = beat.when(lows[k].u1), [lead, tail] = s.swing ?? [3, 2.6];
       const w = smooth((T[i] - t0 + lead) / lead) * (k === lows.length - 1 ? 1 : smooth((t1 + tail - T[i]) / (tail + EARLY)));
       if (!w) return;
       const d = [l[0] - q[0], l[1] - q[1]], far = Math.hypot(...d) * 1000;
       const down = Math.atan2(far, alt[i] - (ground(...map.out(l)) ?? 0)) / DEG;
       bearing += turn(Math.atan2(d[0], d[1]) / DEG - bearing) * w;
-      pitch += (clamp(down + (s.kind ? 5 : 0), 62, 77) - pitch) * w; // 見どころは、画面の真ん中より少し下に置く
+      pitch += (clamp(down + (s.kind ? 9 : 0), 62, 79) - pitch) * w; // 見どころは、画面の真ん中より少し下に置く
     });
     return [bearing, pitch];
   });

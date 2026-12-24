@@ -7,8 +7,13 @@ function leap(h0, h1, d, rho) {
   const w0 = h0 * WIDTH, w1 = h1 * WIDTH, r2 = rho * rho;
   const b = (w, sign) => (w1 * w1 - w0 * w0 + sign * r2 * r2 * d * d) / (2 * w * r2 * d), r = (x) => Math.log(-x + Math.sqrt(x * x + 1));
   const ra = r(b(w0, 1)), rb = r(b(w1, -1));
-  return { cost: (rb - ra) / rho, at: (s) => ({ u: (w0 / r2) * (Math.cosh(ra) * Math.tanh(rho * s + ra) - Math.sinh(ra)), h: (w0 * Math.cosh(ra)) / Math.cosh(rho * s + ra) / WIDTH }) };
+  return { cost: Math.max(1e-6, (rb - ra) / rho), at: (s) => ({ u: (w0 / r2) * (Math.cosh(ra) * Math.tanh(rho * s + ra) - Math.sinh(ra)), h: (w0 * Math.cosh(ra)) / Math.cosh(rho * s + ra) / WIDTH }) };
 }
+
+/** 場面 [{ u, h, stay }] の間の移動が、いちばん高く上がる所(km)と、流れの速さ。飛び方を選ぶときに使う。 */
+const leaps = (stops, rho) => stops.slice(1).map((b, i) => ({ d: Math.max(0.1, b.u - stops[i].u), ...leap(stops[i].h, b.h, Math.max(0.1, b.u - stops[i].u), rho) }));
+export const peak = (stops, rho) => Math.max(...leaps(stops, rho).flatMap((l) => Array.from({ length: 21 }, (_, i) => l.at((l.cost * i) / 20).h)));
+export const flow = (stops, seconds, rho) => { const left = seconds - 1.5 - stops.reduce((a, s) => a + s.stay, 0); return left > 0 ? leaps(stops, rho).reduce((a, l) => a + l.cost, 0) / left : Infinity; };
 
 /**
  * 低く保つ区間 [{ u0, u1, h, stay }] を順に結び、seconds 秒に収める。

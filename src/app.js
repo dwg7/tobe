@@ -1,7 +1,8 @@
 import * as maplibregl from 'maplibre-gl';
 import { compileTour, mapViewOf, playShots } from '../vendor/michiyuki.js';
 import coast from './coast.json';
-import flight from './flight.js';
+import { first } from './flight.js';
+import { direct } from './direct.js';
 import { compile } from './compile.js';
 import { around, survey } from './ground.js';
 import { larder, inTime } from './tiles.js';
@@ -14,6 +15,7 @@ const options = new URLSearchParams(location.search);
 const lang = pick(options.get('lang'), navigator.language), say = words(lang);
 document.documentElement.lang = lang; document.title = $('ask').textContent = say.ask;
 const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 8000, GIVE_UP = 20000;
+const plan = first(coast.line), flight = direct(plan);
 const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
 
@@ -48,7 +50,7 @@ const style = {
   },
   layers: [
     { id: 'base', type: 'background', paint: { 'background-color': SEA } },
-    ...['far', 'photo', 'close'].map((id) => ({ id, type: 'raster', source: id, minzoom: id === 'close' ? LOW : 0, paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-contrast': 0.06 } })),
+    ...['far', 'photo', 'close'].map((id) => ({ id, type: 'raster', source: id, minzoom: id === 'close' ? LOW : 0, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-contrast': 0.06 } })),
     ...[0.82, 0.3, 0.35, 0.45, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
   ],
   terrain: { source: 'dem', exaggeration: flight.exaggeration },
@@ -61,11 +63,11 @@ const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').t
 function needs(map, tour) {
   const seen = new Map(), h = map.getCanvas().clientHeight, d = tour.duration;
   const from = view(tour.sample(0).camera, h);
-  for (let t = 0; t <= d; t += 0.2) {
+  for (let t = 0; t <= d; t += 0.1) {
     map.jumpTo(view(tour.sample(t).camera, h));
     for (const id of ['dem', 'far', 'photo', 'close']) {
       const s = style.sources[id]; if (id === 'close' && map.getZoom() < LOW) continue;
-      for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster' }))
+      for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain }))
         for (const key of id === 'dem' ? [`dem/${c.z}/${c.x}/${c.y}`] : made9(c.z, c.x, c.y)) if (!seen.has(key)) seen.set(key, id === 'far' ? 0 : t); // 粗い写真は全部を最初に
     }
   }
@@ -85,9 +87,9 @@ function veilHorizon(map) {
 async function start() {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // 1. 粗い標高。地図の用意と同時に始める。
-  const keys = around(coast.line, COARSE, 12), asked = keys.map((k) => ({ key: `dem/${k}`, need: -1 }));
+  const keys = around(plan.line, COARSE, 12), asked = keys.map((k) => ({ key: `dem/${k}`, need: -1 }));
   store.plan(asked);
-  const map = new maplibregl.Map({ container: 'map', style, center: coast.line[0], zoom: 9, pitch: 70, maxPitch: 85, interactive: false, attributionControl: false, fadeDuration: 0, canvasContextAttributes: { antialias: false }, pixelRatio: Math.min(devicePixelRatio, 2), maxTileCacheSize: 400 });
+  const map = new maplibregl.Map({ container: 'map', style, center: plan.line[0], zoom: 9, pitch: 70, maxPitch: 85, interactive: false, attributionControl: false, fadeDuration: 0, canvasContextAttributes: { antialias: false }, pixelRatio: Math.min(devicePixelRatio, 2), maxTileCacheSize: 400 });
   map.setVerticalFieldOfView(FOV);
   window.tobe.map = map;
   map.on('error', (e) => { (log.errors ??= []).length < 20 && log.errors.push(String(e.error?.message ?? e.error)); });
@@ -96,7 +98,7 @@ async function start() {
   if (missing.length) return stop(say.ground, say.again);
 
   // 2. 軌道にして、飛ぶ前に検査する。
-  const made = compile(flight, coast.line, ground, { tilt }), viewport = { width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight };
+  const made = compile(flight, plan.line, ground, { tilt }), viewport = { width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight };
   const tour = compileTour(made.script, { viewport, world: { ground } });
   mark('compiled');
   const room = made.eyes.map((e, i) => made.alt[i] - (ground(...e) ?? Infinity)), low = Math.min(...room);
@@ -108,6 +110,7 @@ async function start() {
   map.setCenterClampedToGround(false);
   const list = needs(map, tour); log.planned = list.length; mark('planned');
   store.plan(list);
+  for (const id of ['far', 'photo', 'close']) map.setLayoutProperty(id, 'visibility', 'visible'); // 道が決まるまで、写真を取りに行かせない
   const began = now(), got0 = store.count.got;
   let ready = false;
   while (!ready) {

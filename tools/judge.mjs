@@ -1,7 +1,7 @@
 // 受入条件で採点する: npm run judge。基準は docs/acceptance.md。
 import { readFileSync } from 'node:fs';
-import { compile } from '../src/compile.js'; import flight from '../src/flight.js'; import { lens } from '../src/lens.js';
-const { line } = JSON.parse(readFileSync(new URL('../src/coast.json', import.meta.url))), DEG = Math.PI / 180;
+import { compile } from '../src/compile.js'; import { first } from '../src/flight.js'; import { direct } from '../src/direct.js'; import { lens } from '../src/lens.js';
+const { line } = JSON.parse(readFileSync(new URL('../src/coast.json', import.meta.url))), DEG = Math.PI / 180, PLAN = first(line);
 export const SCREENS = { 縦長: [375, 812], 横長: [1280, 720] };
 /** 地面の点が画面のどこに映るか。x と y は -1 から 1(右、上が正)。後ろなら null。 */
 export function onScreen(eye, at, alt, [w, h]) {
@@ -10,8 +10,8 @@ export function onScreen(eye, at, alt, [w, h]) {
   const z = fwd * Math.sin(p) - u * Math.cos(p), y = fwd * Math.cos(p) + u * Math.sin(p);
   return z > 0 ? { x: right / z / f / (w / h), y: y / z / f } : null;
 }
-export function judge(size, ground = () => 0) {
-  const made = compile(flight, line, ground, { tilt: lens(...size).tilt }), poses = made.poses, dt = made.step, one = Math.round(1 / dt), out = {};
+export function judge(size, ground = () => 0, plan = PLAN) {
+  const flight = direct(plan), made = compile(flight, plan.line, ground, { tilt: lens(...size).tilt }), poses = made.poses, dt = made.step, one = Math.round(1 / dt), out = {};
   const rate = poses.map((p, i) => Math.abs((poses[Math.min(poses.length - 1, i + one / 2)].bearing - poses[Math.max(0, i - one / 2)].bearing)));
   for (const s of flight.sights.filter((s) => s.kind)) {
     let best = [0, 0], from = -1;
@@ -20,6 +20,6 @@ export function judge(size, ground = () => 0) {
     const [a, b] = best, span = poses.slice(a, b), near = span.reduce((m, p) => Math.min(m, Math.hypot((s.at[0] - p.lng) * 79, (s.at[1] - p.lat) * 111)), 99);
     out[s.name.ja] = { held: +((b - a) * dt).toFixed(1), from: +(a * dt).toFixed(1), turn: Math.round(Math.max(0, ...rate.slice(a, b))), near_km: +near.toFixed(1), low_km: +Math.min(...made.heights.slice(a, b)).toFixed(1) };
   }
-  return { made, sights: out, turn: Math.round(Math.max(...rate)), at: +(rate.indexOf(Math.max(...rate)) * dt).toFixed(1), top_km: +Math.max(...made.heights).toFixed(1) };
+  return { made, flight, sights: out, turn: Math.round(Math.max(...rate)), at: +(rate.indexOf(Math.max(...rate)) * dt).toFixed(1), top_km: +Math.max(...made.heights).toFixed(1) };
 }
-if (process.argv[1]?.endsWith('judge.mjs')) for (const [k, v] of Object.entries(SCREENS)) { const { made, sights, ...rest } = judge(v); console.log(k, rest, made.cues.map((c) => `${c.name.ja} ${c.from.toFixed(1)}-${c.to.toFixed(1)}`).join('  ')); console.table(sights); }
+if (process.argv[1]?.endsWith('judge.mjs')) for (const [k, v] of Object.entries(SCREENS)) { const { made, flight, sights, ...rest } = judge(v); console.log(k, { ...rest, rho: +flight.rho.toFixed(2), flow: +made.flow.toFixed(2) }, made.cues.map((c) => `${c.name.ja} ${c.from.toFixed(1)}-${c.to.toFixed(1)}`).join('  ')); console.table(sights); }

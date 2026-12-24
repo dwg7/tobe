@@ -1,14 +1,15 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { compile } from '../src/compile.js'; import flight from '../src/flight.js'; import { compileTour } from '../vendor/michiyuki.js';
+import { compile } from '../src/compile.js'; import { first } from '../src/flight.js'; import { direct } from '../src/direct.js'; import { compileTour } from '../vendor/michiyuki.js';
 import { inTime } from '../src/tiles.js'; import { notes } from '../src/note.js'; import { pick } from '../src/words.js';
 const { line } = JSON.parse(readFileSync(new URL('../src/coast.json', import.meta.url)));
+const plan = first(line), flight = direct(plan);
 const hill = (lng, lat) => 2400 * Math.exp(-(((lng - 145.25) * 80) ** 2 + ((lat - 44.22) * 111) ** 2) / 60); // 知床のあたりの作り物の山
-const made = compile(flight, line, hill), tour = compileTour(made.script, { viewport: { width: 1280, height: 800 }, world: { ground: hill } });
+const made = compile(flight, plan.line, hill), tour = compileTour(made.script, { viewport: { width: 1280, height: 800 }, world: { ground: hill } });
 
 test('頼まれた40秒ちょうどで飛ぶ', () => assert.ok(Math.abs(tour.duration - 40) < 1e-6));
 test('根室から始まり、稚内で終わる', () => {
   const near = ([a, b], [c, d]) => Math.hypot((a - c) * 80, (b - d) * 111) < 6;
-  assert.ok(near(made.eyes[0], flight.from)); assert.ok(near(made.eyes.at(-1), [141.678, 45.418]));
+  assert.ok(near(made.eyes[0], plan.from)); assert.ok(near(made.eyes.at(-1), [141.678, 45.418]));
 });
 test('どこでも地面から300m以上離れる', () => assert.ok(Math.min(...made.eyes.map((e, i) => made.alt[i] - hill(...e))) > 300));
 test('見どころは低く、長い移動は高い', () => {
