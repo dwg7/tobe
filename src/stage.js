@@ -139,7 +139,7 @@ async function start() {
   if (low < 300 || log.unknown || Math.abs(tour.duration - whole) > 0.05) return stop(say.unsafe, say.review);
 
   const camera = (t) => view(tour.sample(t).camera, viewport.height), landing = after && camera(flight.seconds), viewAt = (t) => (after && t > flight.seconds ? after.view(t - flight.seconds, landing, viewport.width, viewport.height) : camera(t));
-  trip.set?.(made);
+  trip.set?.(made, ground);
 
   /** 高さに合わせて、写真を入れ替える。 */
   const height = (t) => made.heights[Math.min(made.heights.length - 1, Math.round(t / made.step))], laid = {};
@@ -168,13 +168,14 @@ async function start() {
   const tell = (t) => {
     const n = note(t), el = $('note'); el.style.opacity = n ? n.seen : 0; if (n && el.textContent !== n.name) el.textContent = n.name;
   };
+  const pose = (t) => { const x = Math.min(made.poses.length - 1.001, Math.max(0, t / made.step)), i = Math.floor(x), [a, b] = [made.poses[i], made.poses[i + 1]]; return Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v + (k === 'bearing' ? ((b[k] - v + 540) % 360) - 180 : b[k] - v) * (x - i)])); };
   const frame = (t) => {
-    clock = t; trip.show ? trip.show(t, map) : tell(t);
+    clock = t; const rate = trip.show ? trip.show(t, map, pose(t)) : tell(t); if (rate && document.body.dataset.state === 'flying') handle?.setRate(rate); // 旅が速さを返したら、時計をそれに合わせる(道は変わらない)
     $('bar').style.transform = `scaleX(${t / tour.duration})`;
     lay(t); veilHorizon(map, made.poses[Math.min(made.poses.length - 1, Math.round(t / made.step))], ground);
     const c = now(); if (last && log.frames.length < 20000) log.frames.push([+t.toFixed(2), +(c - last).toFixed(1)]); last = c;
   };
-  const state = (s) => { document.body.dataset.state = s; $('go').setAttribute('aria-label', say[s] ?? ''); last = 0; };
+  const state = (s) => { document.body.dataset.state = s; trip.state?.(s); $('go').setAttribute('aria-label', say[s] ?? ''); last = 0; };
   // ?info を付けると、飛び終えた後に数字を出す(実機で確かめるため)。
   const report = () => {
     const f = log.frames.filter(([, ms]) => ms < 2000).map(([, ms]) => ms).sort((a, b) => a - b), at = (p) => f[Math.floor(f.length * p)] ?? 0;
