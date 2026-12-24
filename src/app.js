@@ -5,7 +5,7 @@ import { direct } from './direct.js';
 import { compile } from './compile.js';
 import { around, survey } from './ground.js';
 import { larder, inTime } from './tiles.js';
-import { books, sheets } from './album.js';
+import { books, sheets, seen } from './album.js';
 import { lens } from './lens.js';
 import { notes } from './note.js';
 import { report as bulletin } from './weather.js';
@@ -54,7 +54,7 @@ const style = {
   },
   layers: [
     { id: 'base', type: 'background', paint: { 'background-color': SEA } },
-    ...prints.map(({ id, from = 0, to = 24, seen = 1 }) => ({ id, type: 'raster', source: id, minzoom: from, maxzoom: to, layout: { visibility: 'none' }, paint: { 'raster-opacity': seen, 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-contrast': 0.06 } })),
+    ...prints.map(({ id, from = 0 }) => ({ id, type: 'raster', source: id, minzoom: from, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-contrast': 0.06 } })),
     ...[0.5, 0.55, 0.6, 0.6, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
   ],
   terrain: { source: 'dem', exaggeration: flight.exaggeration },
@@ -62,26 +62,26 @@ const style = {
 };
 
 /** 軌道のどこで、どのタイルが要るか。地図の部品に、その時の視点で聞く。 */
-function needs(map, tour) {
-  const seen = new Map(), h = map.getCanvas().clientHeight, d = tour.duration;
+function needs(map, tour, height) {
+  const first = new Map(), h = map.getCanvas().clientHeight, d = tour.duration;
   const from = view(tour.sample(0).camera, h);
   for (let t = 0; t <= d; t += 0.1) {
     map.jumpTo(view(tour.sample(t).camera, h));
-    for (const { id, kind = id, from: low = 0, to = 24 } of [{ id: 'dem' }, ...prints]) {
-      const s = style.sources[id], zoom = map.getZoom(); if (zoom < low - 0.05 || zoom >= to + 0.05) continue;
+    for (const sheet of [{ id: 'dem' }, ...prints]) {
+      const { id, kind = id, from: low = 0 } = sheet, s = style.sources[id]; if (map.getZoom() < low - 0.05 || !seen(sheet, height(t))) continue;
       for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain }))
-        for (const k of id === 'dem' ? [`${c.z}/${c.x}/${c.y}`] : books[kind].parts(c.z, c.x, c.y)) if (!seen.has(`${kind}/${k}`)) seen.set(`${kind}/${k}`, t);
+        for (const k of id === 'dem' ? [`${c.z}/${c.x}/${c.y}`] : books[kind].parts(c.z, c.x, c.y)) if (!first.has(`${kind}/${k}`)) first.set(`${kind}/${k}`, t);
     }
   }
   map.jumpTo(from);
   // 地図は、手前の粗いタイルも別に求める。粗い写真は2段上まで、標高は一番上まで足しておく。
-  const early = (key, need) => { if (!(seen.get(key) <= need)) seen.set(key, need); }, coarse = (key) => { const [kind, z] = key.split('/'); return !!books[kind]?.coarse(+z); };
-  for (const [key, need] of [...seen]) {
+  const early = (key, need) => { if (!(first.get(key) <= need)) first.set(key, need); }, coarse = (key) => { const [kind, z] = key.split('/'); return !!books[kind]?.coarse(+z); };
+  for (const [key, need] of [...first]) {
     const [kind, z, x, y] = key.split('/').map((v, i) => (i ? +v : v));
     if (kind === 'dem') for (let n = 1; z - n >= 5; n++) early(`dem/${z - n}/${x >> n}/${y >> n}`, need);
     else for (const k of books[kind].above(z, x, y)) early(`${kind}/${k}`, need);
   }
-  return [...seen].map(([key, t]) => ({ key, need: Math.max(0, t - (coarse(key) ? AHEAD : 0.8)), due: Math.max(0, t - 0.8) })); // 粗い写真は、使う時よりずっと先に取る
+  return [...first].map(([key, t]) => ({ key, need: Math.max(0, t - (coarse(key) ? AHEAD : 0.8)), due: Math.max(0, t - 0.8) })); // 粗い写真は、使う時よりずっと先に取る
 }
 const shift = (v) => ({ ...v, zoom: v.zoom + SHIFT }), view = (camera, h) => shift(mapViewOf(camera, h, 85));
 /** michiyuki に渡す地図。画角の分だけ縮尺をずらすほかは、地図そのもの。 */
@@ -123,11 +123,15 @@ async function start() {
   Object.assign(window.tobe, { tour, made, ground });
   if (low < 300 || log.unknown || Math.abs(tour.duration - flight.seconds) > 0.05) return stop(say.unsafe, say.review);
 
+  /** 高さに合わせて、写真を入れ替える。 */
+  const height = (t) => made.heights[Math.min(made.heights.length - 1, Math.round(t / made.step))], laid = {};
+  const lay = (t) => { for (const p of prints) { const o = Math.round(seen(p, height(t)) * 50) / 50; if (laid[p.id] === o) continue; if (!!laid[p.id] !== !!o || !(p.id in laid)) map.setLayoutProperty(p.id, 'visibility', o ? 'visible' : 'none'); if (o) map.setPaintProperty(p.id, 'raster-opacity', o); laid[p.id] = o; } };
+
   // 3. 使う順にタイルを取り、最後まで間に合う見込みになったら飛ぶ。待つのは6秒まで。
   map.setCenterClampedToGround(false);
-  const list = needs(map, tour); log.planned = list.length; mark('planned');
+  const list = needs(map, tour, height); log.planned = list.length; mark('planned');
   store.plan(list);
-  for (const { id } of prints) map.setLayoutProperty(id, 'visibility', 'visible'); // 道が決まるまで、写真を取りに行かせない
+  lay(0); // 道が決まるまで、写真を取りに行かせない
   const began = now(), got0 = store.count.got;
   let ready = false;
   while (!ready) {
@@ -148,7 +152,7 @@ async function start() {
     const n = note(t), el = $('note'); el.style.opacity = n ? n.seen : 0; if (n && el.textContent !== n.name) el.textContent = n.name;
     const line = caption(t); $('news').style.opacity = line ? line.seen : 0; if (line && $('said').textContent !== line.text) { $('said').textContent = line.text; $('said').className = line.text.includes(' ') ? 'row' : ''; }
     $('bar').style.transform = `scaleX(${t / tour.duration})`;
-    veilHorizon(map, made.poses[Math.min(made.poses.length - 1, Math.round(t / made.step))], ground);
+    lay(t); veilHorizon(map, made.poses[Math.min(made.poses.length - 1, Math.round(t / made.step))], ground);
     const c = now(); if (last && log.frames.length < 20000) log.frames.push([+t.toFixed(2), +(c - last).toFixed(1)]); last = c;
   };
   const state = (s) => { document.body.dataset.state = s; $('go').setAttribute('aria-label', say[s] ?? ''); last = 0; };
