@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<base href="../">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d2f52">
+<title>気象通報を飛ぶ</title>
+<meta name="description" content="最新の気象通報を、読み上げの順に飛び回り、天気図を描く。 Fly through Japan's latest weather bulletin.">
+<link rel="preconnect" href="https://cyberjapandata.gsi.go.jp" crossorigin><link rel="preconnect" href="https://stars.optgeo.org" crossorigin>
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#0d2f52;color:#fff;font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+#map{position:fixed;inset:0;width:100%;height:100dvh;touch-action:manipulation}
+#map canvas{display:block;position:absolute;inset:0;outline:0}
+#haze{position:fixed;left:0;right:0;top:-6vh;height:24vh;pointer-events:none;will-change:transform;background:linear-gradient(#dfeaf000 14%,#dae7ef66 26%,#d0e0eae0 34%,#c6d8e4e0 45%,#b4cddd66 60%,#9fbfd400)}
+#info{position:fixed;top:max(12px,env(safe-area-inset-top));left:12px;padding:10px;font:12px/1.5 ui-monospace,monospace;background:#06192ecc;border-radius:6px}
+#veil{position:fixed;inset:0;display:grid;place-content:center;gap:.8em;text-align:center;padding:24px;background:linear-gradient(#3d76ae,#9fbfd4 52%,#1c4468 53%,#0d2f52);transition:opacity .7s;pointer-events:none}
+#veil h1{font-size:clamp(20px,5.4vw,34px);font-weight:600;line-height:1.6;text-wrap:balance}
+#veil p{white-space:pre-line;font-size:15px;line-height:1.8}
+body:not([data-state=loading]):not([data-state=stopped]) #veil{opacity:0}
+body:not([data-state=stopped]) .stop,body[data-state=stopped] h1{display:none}
+#note{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:calc(92px + env(safe-area-inset-bottom));font-size:clamp(30px,8vw,56px);font-weight:600;opacity:0;text-shadow:0 1px 14px #06192ecc,0 0 3px #06192e99;pointer-events:none}
+#fix{display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:auto}#fix a{padding:12px 24px;border-radius:28px;background:#fff;color:#0d2f52;font-weight:600;text-decoration:none}
+#left{position:fixed;left:24px;right:24px;top:max(20px,env(safe-area-inset-top));font-size:14px;line-height:1.7;opacity:0;transition:opacity .6s;text-shadow:0 0 4px #06192e,0 0 4px #06192e;pointer-events:none}[data-state=ended] #left{opacity:1}
+#make{position:fixed;left:24px;bottom:calc(52px + env(safe-area-inset-bottom));padding:14px 18px;border-radius:28px;background:#06192e8c;color:#fff;font-size:15px;text-decoration:none;display:none}[data-state=ended] #make{display:block}[data-state=ended] #note{bottom:calc(128px + env(safe-area-inset-bottom))}[data-state=stopped] #make{display:block;left:50%;transform:translateX(-50%);white-space:nowrap}
+#news{position:fixed;left:max(24px,env(safe-area-inset-left));right:calc(92px + env(safe-area-inset-right));bottom:calc(44px + env(safe-area-inset-bottom));max-width:640px;font-size:15px;line-height:1.55;opacity:0;text-shadow:0 0 3px #06192e,0 1px 8px #06192e;pointer-events:none}#said.row{word-break:keep-all}#news small{font-size:11px;opacity:.85}.news #note{bottom:calc(164px + env(safe-area-inset-bottom))}[data-state=ended] #news{display:none}
+#go{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:56px;height:56px;border:0;border-radius:50%;background:#06192e8c;color:#fff;cursor:pointer;display:grid;place-items:center}
+#go:focus-visible{outline:3px solid #fff}
+#go svg{width:24px;height:24px;fill:currentColor;display:none}
+[data-state=flying] #go .p,[data-state=paused] #go .f,[data-state=waiting] #go .f,[data-state=ended] #go .r{display:block}
+[data-state=loading] #go,[data-state=stopped] #go{display:none}
+[data-state=waiting] #go,[data-state=ended] #go{width:76px;height:76px}
+#rail{position:fixed;inset:auto 0 0;height:3px;background:#ffffff26}#bar{height:100%;background:#fff;transform-origin:0 0;transform:scaleX(0)}
+#credit{position:fixed;left:0;right:0;bottom:3px;padding:3px max(10px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));font-size:9.5px;line-height:1.45;color:#fffc;text-shadow:0 0 3px #06192e,0 0 3px #06192e}
+#credit a{color:inherit}#credit summary{list-style:none;cursor:pointer}#credit summary::-webkit-details-marker{display:none}#credit[open]{background:#06192ecc}
+#chart{position:fixed;inset:0;width:100%;height:100dvh;pointer-events:none}
+#veil h1{white-space:pre-line}
+#mark{position:fixed;left:max(4px,calc(env(safe-area-inset-left) - 12px));bottom:calc(152px + env(safe-area-inset-bottom));width:96px;height:96px;opacity:0;pointer-events:none;filter:drop-shadow(0 0 3px #06192e)}
+.news #note{left:max(100px,calc(env(safe-area-inset-left) + 88px));bottom:calc(172px + env(safe-area-inset-bottom))}
+#news{bottom:auto;top:calc(100dvh - 164px - env(safe-area-inset-bottom));transition:opacity .4s}[data-state=loading] #news,[data-state=stopped] #news{display:none}[data-state=ended] #news{display:block}[data-state=ended] #said{display:none}
+#said.row{font-size:19px;font-weight:600;line-height:1.5}
+</style>
+<body data-state="loading">
+<div id="map"></div>
+<div id="haze"></div>
+<canvas id="chart"></canvas>
+<div id="veil" role="status"><h1 id="ask"></h1><p class="stop" id="why"></p><p class="stop" id="how"></p><p class="stop" id="fix"></p></div>
+<p id="left"></p><a id="make" href="ask/"></a>
+<canvas id="mark" width="192" height="192"></canvas>
+<div id="note" aria-live="polite"></div>
+<div id="news"><small id="when"></small><p id="said"></p></div>
+<button id="go" aria-label="止める"><svg class="p" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><svg class="f" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><svg class="r" viewBox="0 0 24 24"><path d="M12 5V1L6 6l6 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
+<details id="credit"><summary>気象通報: 気象庁の放送原稿を加工｜写真: 国土地理院 地理院タイル｜標高: mapterhorn-japan-bridge（国土地理院のデータを加工）｜出典 / Credits</summary>気象通報: <a href="https://www.data.jma.go.jp/yoho/gyogyou/">気象庁 漁業気象通報（放送原稿）</a>を加工して天気図に描画｜天気図の陸: Natural Earth｜写真: <a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院 地理院タイル</a>（全国最新写真、全国ランドサットモザイク画像）を加工。データソース: Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）。北海道の道では、国土地理院の写真を加工した kitaphoto17（stars.optgeo.org、CC BY 4.0）｜標高: 国土地理院のデータを加工した mapterhorn-japan-bridge｜海岸線: 地球地図日本 © 国土地理院を加工、Natural Earth｜地名: <a href="https://www.gsi.go.jp/kihonjohochousa/gazetteer.html">地名集日本</a>（国土地理院）を加工｜鉄道: <a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html">国土数値情報（鉄道データ）</a>（国土交通省、CC BY 4.0）を加工｜<a href="https://maplibre.org/">MapLibre</a>, <a href="https://github.com/dwg7/michiyuki">michiyuki</a></details>
+<pre id="info" hidden></pre>
+<div id="rail"><div id="bar"></div></div>
+<script type="module" src="tsuho.js?11bcfd07"></script>
+</html>
