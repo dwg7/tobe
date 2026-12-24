@@ -1,9 +1,9 @@
-// いろいろな頼みを、画面なしで最後まで通す: node tools/tour.mjs ['?from=…&end' …]
+// いろいろな頼みを、画面なしで最後まで通す: node tools/tour.mjs ['?from=…&end' … か、リンクを並べたファイル]
 import { readFileSync } from 'node:fs';
 import { read } from '../src/ask.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain } from '../src/plan.js'; import also from '../src/also.js';
 import { direct } from '../src/direct.js'; import { compile } from '../src/compile.js'; import { short } from '../src/fit.js';
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url))), book = gazetteer(load('place.json'), also);
-const LIST = process.argv.length > 2 ? process.argv.slice(2) : readFileSync(new URL('asks.txt', import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('?'));
+const LIST = process.argv[2]?.startsWith('?') ? process.argv.slice(2) : readFileSync(process.argv[2] ?? new URL('asks.txt', import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('?'));
 for (const q of LIST) {
   const t0 = performance.now(), ask = read(q), r = ask ? await planOf(ask, book, (n) => load(`shore/${n}.json`)) : { wrong: [] };
   if (!r.plan) { console.log('STOP ', q, '→', explain(r.wrong, 'ja').map((e) => `${e.why} ${e.how}`).join(' ')); continue; }

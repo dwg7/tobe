@@ -4,12 +4,18 @@
 
 合格の一本: **[根室から稚内まで、海岸線を40秒で低く飛べ](https://dwg7.unopengis.org/tobe/)**（[English](https://dwg7.unopengis.org/tobe/?lang=en)）
 
-いまは、この一本だけを飛ぶ。頼みをリンクに書く書式は、まだない。
+ほかの道も、リンクで頼める。生成AIに渡す説明は **[頼み方](https://dwg7.unopengis.org/tobe/ask/)** にある。書式と受入条件は [docs/ask.md](docs/ask.md)。
 
 ## 部品
 
 | ファイル | すること | 知らないこと |
 |---|---|---|
+| ask.js | リンクを読み、書かれた意図を取り出す | 地名、地図 |
+| place.js | 地名から場所を引く。日本語、かな、ローマ字、英語 | 地図、リンク |
+| route.js | 二点を海岸かまっすぐで結ぶ | 時刻、地図 |
+| plan.js | 上の三つから、何を見せるかを決める。だめなら理由と直し方 | 画面、時刻の割り振り |
+| fit.js | 頼まれた秒数で飛べるか。だめなら何秒要るか | 画面、通信 |
+| journey.js | リンクから、計画と海の面をそろえる | 画面 |
 | flight.js | この一本の意図。見どころ、高さ、秒数 | 地図、画面 |
 | line.js | 海岸線を、高さに合わせてならす。見どころの周りを回る | 時刻 |
 | pace.js | 離れた所の間は高く速く、見どころでは低く遅く。頼まれた秒数に収める | 緯度経度 |
@@ -32,4 +38,5 @@
 - 写真: 国土地理院 地理院タイル（全国最新写真、全国ランドサットモザイク画像）を加工。データソース: Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）
 - 標高: 国土地理院のデータを加工した mapterhorn-japan-bridge。高さは1.5倍で見せる。
 - 海岸線: 地球地図日本 © 国土地理院（[dataofjapan/land](https://github.com/dataofjapan/land) の GeoJSON）を加工。サハリンなどは Natural Earth。`tools/make-coast.py` で作る。
+- 地名: [地名集日本](https://www.gsi.go.jp/kihonjohochousa/gazetteer.html)（国土地理院・海上保安庁）を加工。CSV は [sorami/gazetter-of-japan](https://github.com/sorami/gazetter-of-japan) による。`tools/make-place.py` で作る。
 - カメラ: [michiyuki](https://github.com/dwg7/michiyuki)（CC0）。地図: MapLibre GL JS（BSD-3-Clause）。

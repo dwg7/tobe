@@ -27,14 +27,17 @@ function english(roman, kind) {
   return NAMES[kind]?.(stem) ?? w.join(' ');
 }
 
-/** data/place.json を、引ける形にする。also: [[別の書き方, 表にある漢字名], …] */
+/** data/place.json を、引ける形にする。also: [[別の書き方, 表にある漢字名, 変えるところ], …] */
 export function gazetteer({ pref, place }, also = []) {
   const all = place.map(([kanji, yomi, roman, lng, lat, kind, p, shore, off], id) => {
     const w = tokens(roman), tail = w.length > 1 && new RegExp(`^(${TAIL[kind]})$`).test(w.at(-1));
     return { id, ja: kanji, yomi, roman, at: [lng, lat], kind, pref: pref[p] ?? '', shore, off, name: { ja: cutJa(kanji, kind === 'town' || (kind === 'pref' && kanji !== '北海道') ? kind : ''), en: english(roman, kind) },
-      full: [ja(kanji), ja(yomi), fold(w), mixed(kanji, yomi)], stem: [ja(cutJa(kanji, kind)), ja(yomi), tail ? fold(w.slice(0, -1)) : fold(w).replace(/(misaki|zaki)$/, kind === 'cape' ? '' : '$&')] };
+      full: [ja(kanji), ja(yomi), fold(w), mixed(kanji, yomi)], stem: [ja(cutJa(kanji, kind)), ja(yomi), tail ? fold(w.slice(0, -1)) : fold(w).replace(/(misaki|zaki)$/, kind === 'cape' ? '' : '$&'), ...(/[ヶケがガ].$/.test(kanji) && tail ? [fold(w.slice(0, -1)).replace(/ga$/, '')] : [])] };
   });
-  for (const [name, kanji, names] of also) { const p = all.find((x) => x.ja === kanji || x.pref + x.ja === kanji); if (p) all.push({ ...p, name: names ?? p.name, full: [ja(name), '', names ? fold(tokens(names.en)) : ''], stem: [ja(name)] }); }
+  for (const [name, kanji, more] of also) {
+    const p = all.find((x) => x.ja === kanji || x.pref + x.ja === kanji); if (!p) throw new Error(`also: ${kanji}`);
+    all.push({ ...p, ...more, ...(more?.kind ? { ja: name, pref: '', id: name, roman: more.name.en } : {}), full: [ja(name), '', more ? fold(tokens(more.name.en)) : ''], stem: [ja(name)] });
+  }
   const prefs = Object.values(pref).map((n) => { const p = all.find((x) => x.kind === 'pref' && x.ja === n); return { ja: n, en: p.stem[2], show: p.name.en }; });
   for (const x of all) x.prefEn = prefs.find((p) => p.ja === x.pref)?.show ?? '';
 
@@ -64,7 +67,7 @@ export function gazetteer({ pref, place }, also = []) {
     const found = match(text), hits = found.filter(keep).sort((a, b) => rank(a) - rank(b));
     if (!found.length) return { none: true, like: like(text) };
     if (!hits.length) return { none: true, like: [], elsewhere: found };
-    const best = hits.filter((x) => rank(x) === rank(hits[0]));
+    const best = hits.filter((x, i) => rank(x) === rank(hits[0]) && (!i || far(x, hits[0]) > 3)); // 3km より近ければ、同じ所の別の書き方
     if (best.length === 1 && (rank(best[0]) === 0 || best[0].kind === 'pref' || hits.every((x) => ['river', 'sea', 'pass', 'region'].includes(x.kind) || far(x, best[0]) < 40))) return { place: best[0] };
     return hits.length === 1 ? { place: hits[0] } : { many: hits };
   }
