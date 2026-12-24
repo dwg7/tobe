@@ -42,7 +42,9 @@ export function direct(from, to, sights) {
 }
 
 function finish({ land, line, km }, map, sights, S, sort) {
-  const placed = sights.map((s, k) => ({ ...s, ...foot(line, S[k]) }));
-  if (sort) placed.sort((a, b) => a.s - b.s);
-  return { land, km, line: resample(line, 0.5).map(map.out), sights: placed.filter((p) => p.d <= NEAR), astray: placed.filter((p) => p.d > NEAR).map((p) => ({ ...p, km: Math.round(p.d) })) };
+  const placed = sights.map((s, k) => { const { s: along, d } = foot(line, S[k]); return { ...s, along, d }; });
+  if (sort) placed.sort((a, b) => a.along - b.along);
+  /** 道から far km より近い所だけを、道のりと一緒に返す。 */
+  const place = (list, far) => { const box = [0, 1].map((d) => [Math.min(...line.map((p) => p[d])) - far, Math.max(...line.map((p) => p[d])) + far]); return list.map((s) => ({ s, q: map.in(s.at) })).filter(({ q }) => q.every((v, d) => v > box[d][0] && v < box[d][1])).map(({ s, q }) => { const f = foot(line, q); return { ...s, along: f.s, d: f.d }; }).filter((s) => s.d < far); };
+  return { land, km, place, line: resample(line, 0.5).map(map.out), sights: placed.filter((p) => p.d <= NEAR), astray: placed.filter((p) => p.d > NEAR) };
 }

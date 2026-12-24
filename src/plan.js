@@ -3,9 +3,9 @@ import { labelOf } from './place.js';
 import { coastal, direct } from './route.js';
 const same = (a, b) => a.id === b.id || a.ja === b.ja && a.pref === b.pref;
 
-/** ask: read() の返り値。book: gazetteer()。shoreOf(番号): 島の輪を取る。返り値は { plan } か { wrong: [{ why, what, … }] }。 */
+/** ask: read() の返り値。book: gazetteer()。shoreOf(番号): 島の輪を取る。返り値は { plan, skipped: [寄れない見どころ] } か { wrong: [{ why, what, … }] }。 */
 export async function planOf(ask, book, shoreOf) {
-  const wrong = [...ask.wrong], coast = ask.along === 'coast', put = (role, text, r) => wrong.push(r.many ? { why: 'many', what: text, role, list: r.many } : r.elsewhere ? { why: 'inland', what: text, role } : { why: 'unknown', what: text, role, list: r.like });
+  const wrong = [...ask.wrong], skipped = [], coast = ask.along === 'coast', put = (role, text, r) => wrong.push(r.many ? { why: 'many', what: text, role, list: r.many } : r.elsewhere ? { why: 'inland', what: text, role } : { why: 'unknown', what: text, role, list: r.like });
   const beach = (p) => p.shore >= 0 && p.off < 30;          // 海岸に沿うなら、海の近くの所だけ
   const ends = { from: ask.from && book.find(ask.from, coast ? beach : undefined), to: ask.to && book.find(ask.to, coast ? beach : undefined) };
   // 片方が決まっていれば、もう片方は、同じ島にあるほうを選ぶ。
@@ -21,19 +21,34 @@ export async function planOf(ask, book, shoreOf) {
   const sights = [];
   for (const { name, act } of ask.see) {
     const found = book.match(name); if (sights.length && found.length && found.every((p) => p.kind === 'pref') && /^[a-z]/i.test(name)) continue; // 「Abashiri, Hokkaido」の後ろ半分
-    const r = book.find(name);
-    if (r.place) sights.push({ ...r.place, act });
-    else if (r.many && from && to) { const off = (p) => Math.hypot(p.at[0] - from.at[0], p.at[1] - from.at[1]) + Math.hypot(p.at[0] - to.at[0], p.at[1] - to.at[1]); sights.push({ ...r.many.reduce((a, b) => (off(b) < off(a) ? b : a)), act }); }
-    else if (!r.many) put('see', name, r);
+    if (!from || !to) continue;
+    const off = (p) => Math.hypot(p.at[0] - from.at[0], p.at[1] - from.at[1]) + Math.hypot(p.at[0] - to.at[0], p.at[1] - to.at[1]), r = book.along(name, (p) => 90 * off(p));
+    if (r.place) sights.push({ ...r.place, act }); else skipped.push(name); // 見どころが一つ欠けても、道は飛べる
   }
   if (wrong.length || !from || !to) return { wrong };
 
+  const seconds = (km) => ask.seconds ?? Math.min(90, Math.max(30, 5 * Math.round((20 + km / 30) / 5)));
   const act = (p) => sights.find((s) => same(s, p))?.act ?? 'auto', middle = sights.filter((s, i) => !same(s, from) && !same(s, to) && sights.findIndex((x) => same(x, s)) === i);
   const way = coast ? coastal(await shoreOf(from.shore), from, to, middle) : direct(from, to, middle);
-  if (way.astray.length) return { wrong: way.astray.map((p) => ({ why: 'astray', what: p.name, km: p.km })) };
+  skipped.push(...way.astray.map((p) => p.name));
+  if (!way.sights.length) way.sights = scenic(way, book, from, to, seconds(way.km), coast);
   const show = ({ name, at, kind }, a) => ({ name, at, kind, act: a });
-  return { plan: { seconds: ask.seconds ?? Math.min(90, Math.max(30, 5 * Math.round((20 + way.km / 30) / 5))), style: ask.style, line: way.line, land: way.land, km: Math.round(way.km), sights: [show(from, act(from)), ...way.sights.map((s) => show(s, s.act)), show(to, act(to))] } };
+  return { plan: { seconds: seconds(way.km), style: ask.style, line: way.line, land: way.land, km: Math.round(way.km), sights: [show(from, act(from)), ...way.sights.map((s) => show(s, s.act)), show(to, act(to))] }, skipped };
 }
+
+/** 見どころが書かれていないとき、道のそばの岬と市から、間が空くように選ぶ。 */
+function scenic(way, book, from, to, seconds, coast) {
+  const n = Math.min(Math.floor(seconds / 12), Math.floor(way.km / 60)), out = [];
+  if (n < 1) return out;
+  const near = way.place(book.all.filter((p) => (p.kind === 'cape' || p.ja.endsWith('市') || (!coast && ['mountain', 'lake'].includes(p.kind))) && !same(p, from) && !same(p, to)), coast ? 4 : 12);
+  for (let k = 1; k <= n; k++) {
+    const want = (way.km * k) / (n + 1), room = (way.km * 0.38) / (n + 1), fit = near.filter((p) => Math.abs(p.along - want) < room).sort((a, b) => score(a, want, room) - score(b, want, room))[0];
+    if (fit) out.push({ ...fit, act: 'auto' });
+  }
+  return out;
+}
+const score = (p, want, room) => Math.abs(p.along - want) / room + (p.kind === 'cape' ? 0 : 0.7);
+
 
 // 理由と直し方の言葉。
 const list = (l, lang) => l.slice(0, 4).map((p) => labelOf(p, lang)).join(lang === 'ja' ? '、' : ' / ');
@@ -52,8 +67,7 @@ const SAY = {
     inland: (w) => [`「${w.what}」は、海岸から離れています。`, '海のそばの地名にするか、along=straight にしてください。'],
     apart: (w) => [`${w.a.name.ja}と${w.b.name.ja}は別の島なので、海岸でつながっていません。`, 'along=straight にすると、まっすぐ飛べます。'],
     nowhere: () => ['出発と到着が、同じ所です。', '到着を変えるか、島なら along=coast で一周にしてください。'],
-    astray: (w) => [`${w.what.ja}は、この道から${w.km}km離れています。`, 'see から外すか、出発と到着を変えてください。'],
-    fast: (w) => [`${w.what}秒では、速すぎて景色が読めません。`, `sec=${w.need} 以上にするか、近い所どうしにしてください。`],
+    fast: (w) => [`${w.what}秒では、速すぎて景色が読めません。`, w.need > 180 ? '近い所どうしにしてください。' : `sec=${w.need} 以上にするか、近い所どうしにしてください。`],
   },
   en: {
     cut: () => ['This link seems to be cut off.', 'Open the whole link. It should finish with "end".'],
@@ -68,8 +82,7 @@ const SAY = {
     inland: (w) => [`"${w.what}" is far from the coast.`, 'Choose a place by the sea, or use along=straight.'],
     apart: (w) => [`${w.a.name.en} and ${w.b.name.en} are on different islands, so no coast connects them.`, 'Use along=straight to fly directly.'],
     nowhere: () => ['The start and the destination are the same place.', 'Change the destination, or use along=coast to go around an island.'],
-    astray: (w) => [`${w.what.en} is ${w.km} km away from this route.`, 'Take it out of see, or change the start or destination.'],
-    fast: (w) => [`${w.what} seconds is too fast to see anything.`, `Use sec=${w.need} or more, or choose places closer together.`],
+    fast: (w) => [`${w.what} seconds is too fast to see anything.`, w.need > 180 ? 'Choose places closer together.' : `Use sec=${w.need} or more, or choose places closer together.`],
   },
 };
 export const explain = (wrong, lang) => wrong.map((w) => { const [why, how] = SAY[lang][w.why](w); return { why, how }; });

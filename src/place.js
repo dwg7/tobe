@@ -34,7 +34,7 @@ export function gazetteer({ pref, place }, also = []) {
     return { id, ja: kanji, yomi, roman, at: [lng, lat], kind, pref: pref[p] ?? '', shore, off, name: { ja: cutJa(kanji, kind === 'town' || (kind === 'pref' && kanji !== '北海道') ? kind : ''), en: english(roman, kind) },
       full: [ja(kanji), ja(yomi), fold(w), mixed(kanji, yomi)], stem: [ja(cutJa(kanji, kind)), ja(yomi), tail ? fold(w.slice(0, -1)) : fold(w).replace(/(misaki|zaki)$/, kind === 'cape' ? '' : '$&')] };
   });
-  for (const [name, kanji, names] of also) { const p = all.find((x) => x.ja === kanji); if (p) all.push({ ...p, name: names ?? p.name, ja: name, full: [ja(name)], stem: [ja(name), ...(names ? [fold(tokens(names.en))] : [])] }); }
+  for (const [name, kanji, names] of also) { const p = all.find((x) => x.ja === kanji || x.pref + x.ja === kanji); if (p) all.push({ ...p, name: names ?? p.name, full: [ja(name)], stem: [ja(name), ...(names ? [fold(tokens(names.en))] : [])] }); }
   const prefs = Object.values(pref).map((n) => { const p = all.find((x) => x.kind === 'pref' && x.ja === n); return { ja: n, en: p.stem[2], show: p.name.en }; });
   for (const x of all) x.prefEn = prefs.find((p) => p.ja === x.pref)?.show ?? '';
 
@@ -67,13 +67,20 @@ export function gazetteer({ pref, place }, also = []) {
     return hits.length === 1 ? { place: hits[0] } : { many: hits };
   }
 
+  /** 道の途中の所。 同じ名前がいくつもあれば、away(離れ km)がいちばん小さい所のまとまりから選ぶ。 */
+  function along(text, away) {
+    const hits = match(text); if (!hits.length) return { none: true, like: like(text) };
+    const one = hits.reduce((a, b) => (away(b) < away(a) - 1 ? b : a)); // 川や海は、同じ名前の町や岬に譲る
+    return { place: hits.filter((p) => far(p, one) < 40).sort((a, b) => rank(a) - rank(b))[0] };
+  }
+
   /** 似た名前。書き間違いの直し方を示すため。 */
   function like(text) {
     const j = isJa(text), q = j ? ja(text) : fold(tokens(text).filter((t) => !HEAD[t])), limit = Math.max(1, Math.floor(q.length / (j ? 2 : 3)));
     const score = (x) => Math.min(...(j ? [x.full[0], x.stem[0]] : [x.full[2] ?? '', x.stem[2] ?? '']).map((n) => edits(q, n, limit)));
     return all.map((x) => [score(x), rank(x), x]).filter(([s]) => s <= limit).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, 3).map(([, , x]) => x);
   }
-  return { find, match, all };
+  return { find, along, match, all };
 }
 
 function edits(a, b, limit) {
