@@ -62,7 +62,7 @@ function text(g, s, x, y, size, ink, weight = 600) { g.font = `${weight} ${size}
 export function draw(g, t, { rows, ships }, marks, at) {
   const spots = [...rows.map((r) => ({ ...r, at: station[r.name]?.at })), ...ships].filter((s) => s.at && drawable(s.sky) && s.sky);
   const shown = ease((t - RISE * 0.72) / 1.2); if (!shown) return;
-  const some = (from, long = 0.6) => ease((t - from) / long), px = at([140, 35])[0] - at([139, 35])[0], size = Math.min(5, Math.max(2.6, px * 0.24));
+  const some = (from, long = 0.6) => ease((t - from) / long), px = at([140, 35])[0] - at([139, 35])[0], size = Math.min(5, Math.max(3.1, px * 0.24));
   // 等圧線、前線、各地の記号、低気圧と高気圧の順に重ねる。
   for (const { from, item } of marks) if (item.isobar && t > from) {
     const p = curve(item.isobar.line, 14).map(at), n = Math.max(2, Math.ceil(p.length * some(from, 1.3))); g.strokeStyle = '#ffffffd0'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.beginPath(); p.slice(0, n).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
