@@ -40,8 +40,9 @@ line = line.simplify(0.05)
 
 land = km(unary_union(japan + north).buffer(0))
 sea = []
-for d in (0.12, 0.4, 0.8, 1.3, 2.0, 3.0):
-    g = km(FRAME).difference(land.buffer(d)).simplify(0.05 + d / 12)
+# 元の海岸線は100万分の1で、岬の先を数百メートル削ることがある。面を岸から離し、薄い所から重ねて、突端と波打ち際を写真のまま残す。
+for d in (0.3, 0.45, 0.65, 0.95, 1.5, 2.5):
+    g = km(FRAME).difference(land.buffer(d)).simplify(0.03 + d / 12)
     polys = g.geoms if hasattr(g, 'geoms') else [g]
     sea.append([[[deg(*p) for p in r.coords] for r in [q.exterior, *q.interiors] if LineString(r.coords).length > 8] for q in polys if q.area > 30])
 json.dump({'line': [deg(*p) for p in line.coords], 'coast_km': round(coast.length), 'sea': sea}, open(sys.argv[3], 'w'), separators=(',', ':'))
