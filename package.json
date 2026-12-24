@@ -2,6 +2,14 @@
   "name": "tobe",
   "private": true,
   "type": "module",
-  "scripts": { "build": "node build.mjs", "test": "node --test", "probe": "node tools/probe.mjs" },
-  "devDependencies": { "esbuild": "0.28.2", "maplibre-gl": "6.16.0" }
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node --test",
+    "probe": "node tools/probe.mjs",
+    "judge": "node tools/judge.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "maplibre-gl": "6.16.0"
+  }
 }
