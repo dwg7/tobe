@@ -6,6 +6,7 @@ const CHANGE = 6, SIDE = 1.4, OTHER = 1.1, FAST = 0.8, NEAR = 15; // 乗り換�
 const [SHINKANSEN, JR] = [0, 1];
 /** 使える線路。JRで、鉄道で、新幹線で。 */
 const USE = { jr: (k) => k <= JR, train: () => true, shinkansen: (k) => k <= JR };
+export const PREF = '北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split(' ');
 const tidy = (s) => s.normalize('NFKC').replace(/\s/g, '').replace(/[ケがヶヵ]/g, 'ヶ').replace(/駅$/, '');
 
 export function railway({ station, node, edge, change }) {
@@ -63,5 +64,5 @@ export function railway({ station, node, edge, change }) {
     }
     return { line: whole.now ?? whole.line, via };
   }
-  return { find, near, route };
+  return { find, near, route, stations: all.map((s) => ({ ja: s.ja, at: s.at, pref: PREF[s.pref - 1] })) };
 }

@@ -4,6 +4,7 @@
 // flight: compile.js が読む形。
 import { plane, resample, nearest } from './line.js';
 import { peak, flow } from './pace.js';
+import { circle } from './circle.js';
 
 const STYLE = { low: 1, normal: 1.8, high: 3.5 };           // 高さの倍率
 // 見どころの種類ごとの、高さ(km)、使う秒数、回り方。 rank が小さいものほど、時間が足りないときも残す。
@@ -41,6 +42,7 @@ function short({ line, land, sights, rail }) {
 }
 
 export function direct(plan) {
+  if (plan.circle) return circle(plan);
   const { seconds, land = null, sights } = plan, start = offing(plan), stop = short(plan), body = stop ? [...stop.line, stop.end] : plan.line, line = start ? [start, ...body] : body, k = STYLE[plan.style ?? 'low'] ?? 1;
   const map = plane(line[line.length >> 1][1]), way = resample(line.map(map.in), 0.5), where = sights.map((s, i) => (i === 0 ? 0 : i === sights.length - 1 ? (way.length - 1) / 2 : nearest(way, map.in(s.at)) / 2));
   const calm = Math.min(1, seconds / 40);

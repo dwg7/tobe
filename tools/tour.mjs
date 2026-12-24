@@ -1,9 +1,9 @@
 // いろいろな頼みを、画面なしで最後まで通す: node tools/tour.mjs ['#根室から/稚内まで/飛べ' … か、リンクを並べたファイル]
 import { readFileSync } from 'node:fs';
-import { read } from '../src/ask.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain } from '../src/plan.js'; import also from '../src/also.js';
+import { read } from '../src/ask.js'; import { atlas } from '../src/atlas.js'; import called from '../src/called.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain } from '../src/plan.js'; import also from '../src/also.js';
 import { direct } from '../src/direct.js'; import { compile } from '../src/compile.js'; import { railway } from '../src/rail.js'; import { short } from '../src/fit.js';
-const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url))), book = gazetteer(load('place.json'), also);
-let net; const railOf = async () => (net ??= railway(load('rail.json')));
+const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url))), book = atlas(gazetteer(load('place.json'), also), called); book.spots(load('spot.json'), load('place.json').pref);
+let net; const railOf = async () => (net ??= railway(load('rail.json'))); book.stations((await railOf()).stations);
 const LIST = process.argv[2]?.startsWith('#') ? process.argv.slice(2) : readFileSync(process.argv[2] ?? new URL('asks.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^#[^# ]/.test(l));
 for (const q of LIST) {
   const t0 = performance.now(), ask = read(q), r = ask ? await planOf(ask, book, (n) => load(`shore/${n}.json`), railOf) : { wrong: [] };

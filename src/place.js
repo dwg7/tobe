@@ -11,7 +11,7 @@ const rank = (p) => (p.kind === 'town' ? { 市: 0, 区: 0, 町: 1, 村: 2 }[p.ja
 
 // 書き方の揺れをならす。長音(ou, oo, ō)、撥音(mb, nb)、記号、竜と龍、ヶとケ。
 const kana = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 96));
-const ja = (s) => kana(s.normalize('NFKC').replace(/[\s・･.\-]/g, '').replace(/[ヶケがヵ]/g, 'ケ').replace(/竜/g, '龍').replace(/[埼﨑﨑嵜]/g, '崎').replace(/[ノの之]/g, 'ノ').replace(/驒/g, '騨').replace(/涛/g, '濤'));
+export const ja = (s) => kana(s.normalize('NFKC').replace(/[\s・･.\-]/g, '').replace(/[ヶケがヵ]/g, 'ケ').replace(/竜/g, '龍').replace(/[埼﨑﨑嵜]/g, '崎').replace(/[ノの之]/g, 'ノ').replace(/驒/g, '騨').replace(/涛/g, '濤'));
 const tokens = (s) => s.normalize('NFD').replace(/[\u0300-\u036f'’`.]/g, '').toLowerCase().split(/[\s\-_・/]+/).filter(Boolean);
 const fold = (list) => list.join('').replace(/o[ouh](?![aeiou])/g, 'o').replace(/oo|ou/g, 'o').replace(/uu/g, 'u').replace(/m(?=[bpm])/g, 'n').replace(/tch/g, 'cch');
 const isJa = (s) => /[\u3040-\u30ff\u3400-\u9fff]/.test(s);

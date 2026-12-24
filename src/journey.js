@@ -5,9 +5,12 @@ import { planOf, explain, fixes, title, leftOut } from './plan.js';
 import { short } from './fit.js';
 import { railway } from './rail.js';
 import also from './also.js';
+import { atlas } from './atlas.js';
+import called from './called.js';
 import coast from './coast.json';
 import { first } from './flight.js';
 
+const RAILS = new Set(['jr', 'train', 'shinkansen']);
 const CELL = 3, REACH = 1.6;                                // 海の面の一区画(度)。道からこの度数より近い区画は、細かい面を使う
 const query = new URL(import.meta.url).search;
 export const load = async (f) => { for (let i = 0; ; i++) { try { const r = await fetch(`data/${f}${query}`); if (!r.ok) throw new Error(`${f} ${r.status}`); return await r.json(); } catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 400 * 2 ** i)); } } };
@@ -28,8 +31,11 @@ export async function journey({ search, hash }, lang, named) {
   if (!ask) { const plan = first(coast.line); named(title(plan, lang)); return { plan, sea: coast.sea, left: '' }; }
   const fail = (wrong) => { const all = explain(wrong, lang); return { stop: { why: all.map((e) => e.why).slice(0, 2).join('\n'), how: all.map((e) => e.how).slice(0, 2).join('\n'), fixes: fixes(wrong, lang, ask) } }; };
   for (const why of ['cut', 'garbled']) if (ask.wrong.some((w) => w.why === why)) return fail([{ why }]);
-  const book = gazetteer(await load('place.json'), also), rings = {}, shoreOf = (n) => (rings[n] ??= load(`shore/${n}.json`));
+  const place = await load('place.json'), book = atlas(gazetteer(place, also), called), rings = {}, shoreOf = (n) => (rings[n] ??= load(`shore/${n}.json`));
   let net = null; const railOf = () => (net ??= load('rail.json').then(railway));
+  // 地名の表で足りないときだけ、名所の表と、駅の表を取る。
+  if (book.lacks(ask)) book.spots(await load('spot.json'), place.pref);
+  if (!RAILS.has(ask.along) && book.lacks(ask, true)) book.stations((await railOf()).stations);
   const timed = (seconds) => planOf({ ...ask, seconds }, book, shoreOf, railOf);
   let made = await planOf(ask, book, shoreOf, railOf); if (made.wrong) return fail(made.wrong);
   let need = await short(made.plan, async (seconds) => (await timed(seconds)).plan);

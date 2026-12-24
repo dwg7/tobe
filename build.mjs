@@ -9,7 +9,7 @@ const text = Object.fromEntries(['ja', 'en'].map((l) => [l, readFileSync(`src/pr
 mkdirSync('site/ask'); writeFileSync('site/ask/index.html', readFileSync('src/ask.html', 'utf8').replace(/{{(ja|en)}}/g, (_, l) => safe(text[l])));
 for (const l of ['ja', 'en']) writeFileSync(`site/ask/${l}.txt`, text[l] + '\n');
 // 古い部品と新しい部品が混ざらないように、名前に中身の印を付ける。
-const stamp = createHash('sha256').update(readFileSync('site/tobe.js')).update(readFileSync('site/tsuho.js')).update(readFileSync('data/chart.json')).update(readFileSync('site/develop.js')).update(readFileSync('data/place.json')).update(readFileSync('data/shore/0.json')).update(readFileSync('data/sea/far.json')).update(readFileSync('data/rail.json')).digest('hex').slice(0, 8);
+const stamp = createHash('sha256').update(readFileSync('site/tobe.js')).update(readFileSync('site/tsuho.js')).update(readFileSync('data/chart.json')).update(readFileSync('site/develop.js')).update(readFileSync('data/place.json')).update(readFileSync('data/shore/0.json')).update(readFileSync('data/sea/far.json')).update(readFileSync('data/rail.json')).update(readFileSync('data/spot.json')).digest('hex').slice(0, 8);
 writeFileSync('site/index.html', readFileSync('src/index.html', 'utf8').replace('src="tobe.js"', `src="tobe.js?${stamp}"`));
 // 気象通報のページ /tsuho/ は、同じ舞台の上に、題と、天気図の描画先と、見た目を足して作る。
 const swap = (page, pairs) => pairs.reduce((p, [a, b]) => { if (!p.includes(a)) throw new Error(`index.html: ${a}`); return p.replace(a, () => b); }, page);

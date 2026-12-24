@@ -1,9 +1,10 @@
 import { direct } from '../src/direct.js';
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { read, write, tongue } from '../src/ask.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain, fixes } from '../src/plan.js'; import also from '../src/also.js'; import { railway } from '../src/rail.js'; import { short } from '../src/fit.js';
+import { read, write, tongue } from '../src/ask.js'; import { atlas } from '../src/atlas.js'; import called from '../src/called.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain, fixes } from '../src/plan.js'; import also from '../src/also.js'; import { railway } from '../src/rail.js'; import { short } from '../src/fit.js';
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
 const net = railway(load('rail.json')), railOf = async () => net;
-const book = gazetteer(load('place.json'), also), plan = async (q) => planOf(read(q), book, (n) => load(`shore/${n}.json`), railOf);
+const book = atlas(gazetteer(load('place.json'), also), called), plan = async (q) => planOf(read(q), book, (n) => load(`shore/${n}.json`), railOf);
+book.spots(load('spot.json'), load('place.json').pref); book.stations(net.stations);
 const why = async (q) => { const r = await plan(q); assert.ok(r.wrong, q); for (const l of ['ja', 'en']) for (const e of explain(r.wrong, l)) assert.ok(e.why && e.how); return r.wrong.map((w) => w.why).join(); };
 const ONE = '#from-Nemuro/Cape-Shiretoko/around-Abashiri/Cape-Soya/to-Wakkanai/along-the-coast/in-40-seconds/low/fly', JA = '#根室から/知床岬/網走を回って/宗谷岬/稚内まで/海岸線を/40秒で/低く/飛べ';
 
@@ -30,7 +31,7 @@ test('地名は、どの言い方でも同じ所に着く', () => {
   for (const n of ['府中', '美浜町', '大島']) assert.equal(at(n), 'many', n);
 });
 test('飛べない頼みは、理由を出して止まる', async () => {
-  for (const [w, q] of [['cut', '#from-Nemuro/to-Wakkanai'], ['missing', '#from-Nemuro/fly'], ['unknown', '#from-Nemurro/to-Wakkanai/fly'], ['unknown', '#from-Paris/to-Wakkanai/fly'], ['many', '#府中から/東京まで/飛べ'], ['inland', '#松本市から/東京まで/海岸線を/飛べ'], ['apart', '#青森から/函館まで/海岸線を/飛べ'], ['sec?', '#根室から/稚内まで/5秒で/飛べ'], ['way?', '#根室から/稚内まで/川に沿って/飛べ'], ['nowhere', '#根室から/根室まで/飛べ'], ['garbled', '#%E6%A0/%E7%A8%9A%E5%86%85/fly']]) assert.ok((await why(q)).split(',').includes(w), q + ' ' + await why(q));
+  for (const [w, q] of [['cut', '#from-Nemuro/to-Wakkanai'], ['missing', '#from-Nemuro/fly'], ['unknown', '#from-Nemurro/to-Wakkanai/fly'], ['unknown', '#from-Paris/to-Wakkanai/fly'], ['abroad', '#from-Paris@48.857,2.352/to-Wakkanai/fly'], ['many', '#府中から/東京まで/飛べ'], ['inland', '#松本市から/東京まで/海岸線を/飛べ'], ['apart', '#青森から/函館まで/海岸線を/飛べ'], ['sec?', '#根室から/稚内まで/5秒で/飛べ'], ['way?', '#根室から/稚内まで/川に沿って/飛べ'], ['garbled', '#%E6%A0/%E7%A8%9A%E5%86%85/fly']]) assert.ok((await why(q)).split(',').includes(w), q + ' ' + await why(q));
 });
 test('近い名前を示す', async () => { const { wrong } = await plan('#from-Nemurro/to-Wakanai/fly'); assert.deepEqual(wrong.map((w) => w.list[0].ja), ['根室市', '稚内市']); });
 test('寄れない見どころは飛ばして、道は飛ぶ', async () => { const r = await plan('#根室から/富士山/どこか/知床岬/稚内まで/海岸線を/飛べ'); assert.deepEqual(r.plan.sights.map((s) => s.name.ja), ['根室', '知床岬', '稚内']); assert.deepEqual(r.skipped.map((s) => s.ja ?? s), ['どこか', '富士山']); });
@@ -78,4 +79,20 @@ test('鉄道の旅は、着く駅の手前で、駅を見て終わる', async ()
 test('頼み方のページの例は、ぜんぶ飛べる', async () => {
   const links = [...readFileSync(new URL('../src/ask.html', import.meta.url), 'utf8').matchAll(/href="\.\.\/(#[^"]+)" target="_blank"/g)].map((m) => m[1]); assert.ok(links.length >= 8);
   for (const q of links) { const r = await plan(q); assert.ok(r.plan, q); assert.equal(await short(r.plan, () => null), null, q); }
+});
+test('行き先が一つだけなら、そこを回り込んで見せる', async () => {
+  for (const q of ['#姫路城を回って/飛べ', '#姫路城/飛べ', '#姫路城へ/飛べ', '#姫路城@34.839,134.694を回って/飛べ', '#around-Himeji-Castle/fly', '#around-Himeji-Castle@34.8394,134.6939/fly', '#根室から/根室まで/飛べ']) { const { plan: p } = await plan(q); assert.ok(p?.circle, q); if (!q.includes('根室')) assert.equal(p.sights[0].name.ja, '姫路城', q); assert.equal(await short(p, () => null), null, q); }
+  for (const q of ['#佐渡島を一周/飛べ', '#北海道を一周/飛べ']) assert.ok(!(await plan(q)).plan.circle, q);
+  assert.ok((await plan('#桜島を一周/飛べ')).plan.circle); // 九州を一周しない
+});
+test('添えた位置: 表にある所は表の位置、同じ名前は近いほう、表にない所はその位置', async () => {
+  const at = async (s) => { const r = book.find(s); return r.place && r.place.at.map((v) => +v.toFixed(2)); };
+  assert.deepEqual(await at('東京タワー@35.70,139.80'), await at('東京タワー')); assert.deepEqual(await at('清水寺'), [135.79, 35]); // 飛び抜けて知られた京都の清水寺
+  assert.equal(book.find('清水寺@34.98,135.07').place.pref, '兵庫県'); assert.deepEqual(await at('じいちゃんち@39.33,141.53'), [141.53, 39.33]); assert.deepEqual(await at('じいちゃんち@141.53,39.33'), [141.53, 39.33]);
+  assert.ok(book.find('ソウル@37.566,126.978').abroad); assert.ok(book.find('月@0,0').abroad); assert.ok(book.find('法華寺').many);
+  for (const q of ['#東京タワー@35.659,139.745から/横浜まで/飛べ', '#from-Tokyo-Tower@35.659,139.745/to-Yokohama/fly']) { assert.ok((await plan(q)).plan, q); assert.deepEqual(read(write(read(q), tongue(q))), read(q)); for (let n = 2; n < q.length; n++) assert.ok(read(q.slice(0, n)).wrong.length, q.slice(0, n)); }
+  assert.ok((await plan('#東京タワー＠35.659，139.745から横浜まで飛べ')).plan); assert.ok((await plan('#%E6%9D%B1%E4%BA%AC%E3%82%BF%E3%83%AF%E3%83%BC%4035.659%2C139.745%E3%82%92%E5%9B%9E%E3%81%A3%E3%81%A6/%E9%A3%9B%E3%81%B9')).plan);
+});
+test('言われそうな呼び名で引ける', () => {
+  for (const [q, w] of [['ユニバ', 'ユニバーサル・スタジオ・ジャパン'], ['ハマスタ', '横浜スタジアム'], ['軍艦島', '端島'], ['羽田', '東京国際空港'], ['関空', '関西国際空港'], ['甲子園', '阪神甲子園球場'], ['こんぴらさん', '金刀比羅宮'], ['金閣寺', '鹿苑寺'], ['Kinkaku-ji', '鹿苑寺'], ['Senso-ji Temple', '浅草寺'], ['Shibuya Crossing', '渋谷スクランブル交差点'], ['Matsumoto Castle', '松本城'], ['KIX', '関西国際空港'], ['Namba', 'なんば'], ['東京駅', '東京駅'], ['京都市東山区', '京都市東山区'], ['世田谷区三軒茶屋', '三軒茶屋'], ['東京都世田谷区下北沢', '下北沢']]) assert.equal(book.find(q).place?.ja, w, q);
 });
