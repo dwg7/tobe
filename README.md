@@ -35,7 +35,7 @@
     npm test
     npm run build    # site/
 
-確かめるとき: `?info` 飛び終えた後に数字を出す。`?fresh` 端末に残ったタイルを使わない。`?wait` 自動で始めない。`?lang=en` 英語。
+確かめるとき: `?info` 飛び終えた後に数字を出す。`?fresh` 端末に残ったタイルを使わない。`?wait` 自動で始めない。`?news` 気象通報を字幕に出す。`?lang=en` 英語。
 
 ## 出典
 
@@ -44,5 +44,5 @@
 - 海岸線: 地球地図日本 © 国土地理院（[dataofjapan/land](https://github.com/dataofjapan/land) の GeoJSON）を加工。サハリンなどは Natural Earth。`tools/make-coast.py` で作る。
 - 地名: [地名集日本](https://www.gsi.go.jp/kihonjohochousa/gazetteer.html)（国土地理院・海上保安庁）を加工。CSV は [sorami/gazetter-of-japan](https://github.com/sorami/gazetter-of-japan) による。`tools/make-place.py` で作る。
 - 鉄道: [国土数値情報（鉄道データ）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html)（国土交通省、CC BY 4.0）2024年度版を加工。`tools/make-rail.py` で作る。
-- 気象通報: 気象庁ホームページの漁業気象通報（放送原稿）。言葉は変えず、道に関わる所だけを出す。
+- 気象通報（`?news` を付けたときだけ）: 気象庁ホームページの漁業気象通報（放送原稿）。言葉は変えず、道に関わる所だけを出す。
 - カメラ: [michiyuki](https://github.com/dwg7/michiyuki)（CC0）。地図: MapLibre GL JS（BSD-3-Clause）。

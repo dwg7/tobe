@@ -106,7 +106,7 @@ function veilHorizon(map, pose, ground) {
 }
 
 async function start() {
-  const news = lang === 'ja' ? bulletin() : Promise.resolve(null); // 気象通報。原稿が日本語なので、日本語の画面だけ。飛行は、これを待たない
+  const news = options.has('news') ? bulletin() : Promise.resolve(null); // 気象通報。ふだんは出さない(本人の方針、2026-12-25)。?news を付けたときだけ。飛行は、これを待たない
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // 1. 粗い標高。地図の用意と同時に始める。
   const keys = around(plan.line, COARSE, 12), asked = keys.map((k) => ({ key: `dem/${k}`, need: -1 }));
