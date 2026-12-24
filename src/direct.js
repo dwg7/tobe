@@ -16,7 +16,7 @@ const ALONG = { height: 1.3, stay: 3, along: 5, rank: 1 };    // 鉄道の途中
 const ROUND = 2.8;                                          // 回る半径は、高さの何倍か
 const SHARE = 0.4, LEAST = 3;                               // 見どころに使う時間は、全体のこの割合まで。一つに3秒取れないなら、数を減らす
 const STATION = 3.5;                                        // 鉄道で着く駅の、どれだけ手前で止まるか km
-const FLOW = 1.35, RUSH = 1.65, TOP = 26;                                // 移動の流れの速さの目安と、これを超えたら見どころを減らす速さと、高さの上限 km
+const FLOW = 1.35, RUSH = 1.65, TOP = 26, HIGH = 40;                                // 移動の流れの速さの目安と、これを超えたら見どころを減らす速さと、高さの上限 km
 
 /** 出発が街の中なら、少し離れた所から始めて、街を見て飛び出す。海岸の道では沖から、それ以外では手前から。もう離れていれば undefined。 */
 function offing({ line, land, sights }) {
@@ -69,6 +69,7 @@ export function direct(plan) {
     // 途中でどれだけ高く上がるか。流れが速すぎない、いちばん低い飛び方を選ぶ。
     const stops = out.map((s, i) => ({ u: where[i], h: s.height, stay: s.stay })).filter((s) => s.stay !== undefined);
     rho = 0.5; while (rho < 1.6 && flow(stops, seconds, rho) > FLOW && peak(stops, rho + 0.02) < TOP) rho += 0.02;
+    while (rho > 0.16 && peak(stops, rho) > HIGH && flow(stops, seconds, rho - 0.02) < FLOW) rho -= 0.02; // 見どころの間がとても遠いときも、宇宙までは上がらない
     if (!chosen.length || flow(stops, seconds, rho) < RUSH) break;
   }
   return { seconds, line, exaggeration: 1, pitch: 75, rho, lean: land === 'left' ? -12 : land === 'right' ? 12 : 0, land, sights: out };

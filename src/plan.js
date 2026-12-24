@@ -15,10 +15,12 @@ export async function planOf(ask, book, shoreOf, railOf) {
   const wrong = [...ask.wrong], skipped = [], coast = ask.along === 'coast', put = (role, text, r) => wrong.push(r.abroad ? { why: 'abroad', what: text, role } : r.many ? { why: 'many', what: text, role, list: r.many } : r.elsewhere ? { why: 'inland', what: text, role } : { why: 'unknown', what: text, role, list: r.like });
   const beach = (p) => p.shore >= 0 && p.off < 30;          // 海岸に沿うなら、海の近くの所だけ
   const lone = !!ask.from && ask.from === ask.to;             // 行き先が一つだけ
-  if (lone) { const r = book.find(ask.from); if (r.place && !ringed(r.place)) return ask.wrong.length ? { wrong } : { plan: single(ask, r.place), skipped }; } // 島の海岸を一周するのでなければ、その所を回り込む
+  if (lone) { const r = book.find(ask.from); if (r.many) return { wrong: [...ask.wrong, { why: 'many', what: ask.from, role: 'from', list: r.many }] }; if (r.place && !ringed(r.place)) return ask.wrong.length ? { wrong } : { plan: single(ask, r.place), skipped }; } // 島の海岸を一周するのでなければ、その所を回り込む
   const ends = { from: ask.from && book.find(ask.from, coast ? beach : undefined), to: ask.to && book.find(ask.to, coast ? beach : undefined) };
   // 片方が決まっていれば、もう片方は、同じ島にあるほうを選ぶ。
   if (coast) for (const [a, b] of [['from', 'to'], ['to', 'from']]) if (ends[a]?.place && ends[b]?.many) { const isle = book.find(ask[b], (p) => beach(p) && p.shore === ends[a].place.shore); if (isle.place) ends[b] = isle; }
+  // 片方が決まっていれば、もう片方は、飛び抜けて近いほうを選ぶ(岡山から豊島)。
+  for (const [a, b] of [['from', 'to'], ['to', 'from']]) if (ends[a]?.place && ends[b]?.many) { const c = ends[a].place.at, away = (p) => 90 * Math.hypot(p.at[0] - c[0], p.at[1] - c[1]), [p, q] = [...ends[b].many].sort((x, y) => away(x) - away(y)); if (away(p) < 150 && away(q) > 4 * away(p)) ends[b] = { place: p }; }
   for (const k of ask.from === ask.to ? ['from'] : ['from', 'to']) if (ends[k] && !ends[k].place) put(k, ask[k], ends[k]);
   const from = ends.from?.place, to = ends.to?.place;
   if (from && to) {

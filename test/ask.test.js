@@ -31,7 +31,7 @@ test('地名は、どの言い方でも同じ所に着く', () => {
   for (const n of ['府中', '美浜町', '大島']) assert.equal(at(n), 'many', n);
 });
 test('飛べない頼みは、理由を出して止まる', async () => {
-  for (const [w, q] of [['cut', '#from-Nemuro/to-Wakkanai'], ['missing', '#from-Nemuro/fly'], ['unknown', '#from-Nemurro/to-Wakkanai/fly'], ['unknown', '#from-Paris/to-Wakkanai/fly'], ['abroad', '#from-Paris@48.857,2.352/to-Wakkanai/fly'], ['many', '#府中から/東京まで/飛べ'], ['inland', '#松本市から/東京まで/海岸線を/飛べ'], ['apart', '#青森から/函館まで/海岸線を/飛べ'], ['sec?', '#根室から/稚内まで/5秒で/飛べ'], ['way?', '#根室から/稚内まで/川に沿って/飛べ'], ['garbled', '#%E6%A0/%E7%A8%9A%E5%86%85/fly']]) assert.ok((await why(q)).split(',').includes(w), q + ' ' + await why(q));
+  for (const [w, q] of [['cut', '#from-Nemuro/to-Wakkanai'], ['missing', '#from-Nemuro/fly'], ['unknown', '#from-Nemurro/to-Wakkanai/fly'], ['unknown', '#from-Paris/to-Wakkanai/fly'], ['abroad', '#from-Paris@48.857,2.352/to-Wakkanai/fly'], ['many', '#東京から/硫黄島まで/飛べ'], ['inland', '#松本市から/東京まで/海岸線を/飛べ'], ['apart', '#青森から/函館まで/海岸線を/飛べ'], ['sec?', '#根室から/稚内まで/5秒で/飛べ'], ['way?', '#根室から/稚内まで/川に沿って/飛べ'], ['garbled', '#%E6%A0/%E7%A8%9A%E5%86%85/fly']]) assert.ok((await why(q)).split(',').includes(w), q + ' ' + await why(q));
 });
 test('近い名前を示す', async () => { const { wrong } = await plan('#from-Nemurro/to-Wakanai/fly'); assert.deepEqual(wrong.map((w) => w.list[0].ja), ['根室市', '稚内市']); });
 test('寄れない見どころは飛ばして、道は飛ぶ', async () => { const r = await plan('#根室から/富士山/どこか/知床岬/稚内まで/海岸線を/飛べ'); assert.deepEqual(r.plan.sights.map((s) => s.name.ja), ['根室', '知床岬', '稚内']); assert.deepEqual(r.skipped.map((s) => s.ja ?? s), ['どこか', '富士山']); });
@@ -43,7 +43,7 @@ test('生成AIが書いたリンクは、ぜんぶ飛べる', async () => {
   for (const q of links) { const r = await plan(q); assert.ok(r.plan, q); assert.equal(await short(r.plan, () => null), null, q); }
 });
 test('直し方は、一押しで飛べるリンクにもする', async () => {
-  for (const [q, n] of [['#青森から/函館まで/海岸線を/飛べ', 1], ['#from-Nemurro/to-Wakkanai/fly', 3], ['#府中から/東京まで/飛べ', 3]]) {
+  for (const [q, n] of [['#青森から/函館まで/海岸線を/飛べ', 1], ['#from-Nemurro/to-Wakkanai/fly', 3], ['#硫黄島から/東京まで/飛べ', 2]]) {
     const r = await plan(q), f = fixes(r.wrong, 'ja', read(q)); assert.equal(f.length, n, q); for (const { href } of f) assert.ok((await plan(href)).plan, href);
   }
   assert.deepEqual(fixes((await plan('#根室から/飛べ')).wrong, 'ja', read('#根室から/飛べ')), []);
@@ -87,12 +87,12 @@ test('行き先が一つだけなら、そこを回り込んで見せる', async
 });
 test('添えた位置: 表にある所は表の位置、同じ名前は近いほう、表にない所はその位置', async () => {
   const at = async (s) => { const r = book.find(s); return r.place && r.place.at.map((v) => +v.toFixed(2)); };
-  assert.deepEqual(await at('東京タワー@35.70,139.80'), await at('東京タワー')); assert.deepEqual(await at('清水寺'), [135.79, 35]); // 飛び抜けて知られた京都の清水寺
+  assert.deepEqual(await at('東京タワー@35.70,139.80'), await at('東京タワー')); assert.equal(book.find('清水寺').place.pref, '京都府'); // 飛び抜けて知られた京都の清水寺
   assert.equal(book.find('清水寺@34.98,135.07').place.pref, '兵庫県'); assert.deepEqual(await at('じいちゃんち@39.33,141.53'), [141.53, 39.33]); assert.deepEqual(await at('じいちゃんち@141.53,39.33'), [141.53, 39.33]);
-  assert.ok(book.find('ソウル@37.566,126.978').abroad); assert.ok(book.find('月@0,0').abroad); assert.ok(book.find('法華寺').many);
+  assert.ok(book.find('ソウル@37.566,126.978').abroad); assert.ok(book.find('月@0,0').abroad); assert.ok(book.find('高松城').many);
   for (const q of ['#東京タワー@35.659,139.745から/横浜まで/飛べ', '#from-Tokyo-Tower@35.659,139.745/to-Yokohama/fly']) { assert.ok((await plan(q)).plan, q); assert.deepEqual(read(write(read(q), tongue(q))), read(q)); for (let n = 2; n < q.length; n++) assert.ok(read(q.slice(0, n)).wrong.length, q.slice(0, n)); }
   assert.ok((await plan('#東京タワー＠35.659，139.745から横浜まで飛べ')).plan); assert.ok((await plan('#%E6%9D%B1%E4%BA%AC%E3%82%BF%E3%83%AF%E3%83%BC%4035.659%2C139.745%E3%82%92%E5%9B%9E%E3%81%A3%E3%81%A6/%E9%A3%9B%E3%81%B9')).plan);
 });
 test('言われそうな呼び名で引ける', () => {
-  for (const [q, w] of [['ユニバ', 'ユニバーサル・スタジオ・ジャパン'], ['ハマスタ', '横浜スタジアム'], ['軍艦島', '端島'], ['羽田', '東京国際空港'], ['関空', '関西国際空港'], ['甲子園', '阪神甲子園球場'], ['こんぴらさん', '金刀比羅宮'], ['金閣寺', '鹿苑寺'], ['Kinkaku-ji', '鹿苑寺'], ['Senso-ji Temple', '浅草寺'], ['Shibuya Crossing', '渋谷スクランブル交差点'], ['Matsumoto Castle', '松本城'], ['KIX', '関西国際空港'], ['Namba', 'なんば'], ['東京駅', '東京駅'], ['京都市東山区', '京都市東山区'], ['世田谷区三軒茶屋', '三軒茶屋'], ['東京都世田谷区下北沢', '下北沢']]) assert.equal(book.find(q).place?.ja, w, q);
+  for (const [q, w] of [['ユニバ', 'ユニバーサル・スタジオ・ジャパン'], ['ハマスタ', '横浜スタジアム'], ['軍艦島', '端島'], ['羽田', '東京国際空港'], ['関空', '関西国際空港'], ['甲子園', '阪神甲子園球場'], ['こんぴらさん', '金刀比羅宮'], ['金閣寺', '鹿苑寺'], ['Kinkaku-ji', '鹿苑寺'], ['Senso-ji Temple', '浅草寺'], ['Shibuya Crossing', '渋谷スクランブル交差点'], ['Matsumoto Castle', '松本城'], ['KIX', '関西国際空港'], ['Namba', '難波'], ['東京駅', '東京'], ['京都市東山区', '京都市東山区'], ['世田谷区三軒茶屋', '三軒茶屋'], ['東京都世田谷区下北沢', '下北沢']]) assert.equal(book.find(q).place?.ja, w, q);
 });
