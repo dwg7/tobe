@@ -24,14 +24,14 @@ body:not([data-state=stopped]) .stop,body[data-state=stopped] h1{display:none}
 [data-state=waiting] #go,[data-state=ended] #go{width:76px;height:76px}
 #rail{position:fixed;inset:auto 0 0;height:3px;background:#ffffff26}#bar{height:100%;background:#fff;transform-origin:0 0;transform:scaleX(0)}
 #credit{position:fixed;left:0;right:0;bottom:3px;padding:3px max(10px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));font-size:9.5px;line-height:1.45;color:#fffc;text-shadow:0 0 3px #06192e,0 0 3px #06192e}
-#credit a{color:inherit}
+#credit a{color:inherit}#credit summary{list-style:none;cursor:pointer}#credit summary::-webkit-details-marker{display:none}#credit[open]{background:#06192ecc}
 </style>
 <body data-state="loading">
 <div id="map"></div>
 <div id="veil" role="status"><h1 id="ask">根室から稚内まで、海岸線を40秒で低く飛べ</h1><p class="stop" id="why"></p><p class="stop" id="how"></p></div>
 <div id="note" aria-live="polite"></div>
 <button id="go" aria-label="止める"><svg class="p" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><svg class="f" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><svg class="r" viewBox="0 0 24 24"><path d="M12 5V1L6 6l6 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
-<p id="credit">写真: <a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院 地理院タイル</a>（全国最新写真、全国ランドサットモザイク画像、世界衛星モザイク画像）を加工。データソース: Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）, 画像 NASA LP DAAC, USGS/EROS｜標高: 国土地理院のデータを加工した mapterhorn-japan-bridge（高さ1.5倍）｜海岸線: 地球地図日本 © 国土地理院を加工、Natural Earth｜<a href="https://maplibre.org/">MapLibre</a>, <a href="https://github.com/dwg7/michiyuki">michiyuki</a></p>
+<details id="credit"><summary>写真: 国土地理院 地理院タイル｜標高: mapterhorn-japan-bridge（国土地理院のデータを加工）｜出典 / Credits</summary>写真: <a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院 地理院タイル</a>（全国最新写真、全国ランドサットモザイク画像、世界衛星モザイク画像）を加工。データソース: Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）, 画像 NASA LP DAAC, USGS/EROS｜標高: 国土地理院のデータを加工した mapterhorn-japan-bridge（高さ1.5倍）｜海岸線: 地球地図日本 © 国土地理院を加工、Natural Earth｜<a href="https://maplibre.org/">MapLibre</a>, <a href="https://github.com/dwg7/michiyuki">michiyuki</a></details>
 <div id="rail"><div id="bar"></div></div>
-<script type="module" src="tobe.js"></script>
+<script type="module" src="tobe.js?c2668da9"></script>
 </html>
