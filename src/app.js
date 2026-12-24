@@ -7,6 +7,8 @@ import { around, survey } from './ground.js';
 import { larder, inTime } from './tiles.js';
 import { lens } from './lens.js';
 import { notes } from './note.js';
+import { report as bulletin } from './weather.js';
+import { choose, captionAt, source } from './caption.js';
 import { pick, words } from './words.js';
 
 const $ = (id) => document.getElementById(id), now = () => performance.now(), opened = now();
@@ -94,6 +96,7 @@ function veilHorizon(map) {
 }
 
 async function start() {
+  const news = lang === 'ja' ? bulletin() : Promise.resolve(null); // 気象通報。原稿が日本語なので、日本語の画面だけ。飛行は、これを待たない
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // 1. 粗い標高。地図の用意と同時に始める。
   const keys = around(plan.line, COARSE, 12), asked = keys.map((k) => ({ key: `dem/${k}`, need: -1 }));
@@ -134,9 +137,11 @@ async function start() {
   mark('ready'); log.leftAtStart = store.left(); log.atStart = { ...store.count };
 
   // 4. 飛ぶ。
-  const note = notes(made.cues.map((c) => ({ ...c, name: c.name[lang] })), tour.duration); let handle = null, last = 0;
+  const note = notes(made.cues.map((c) => ({ ...c, name: c.name[lang] })), tour.duration); let handle = null, last = 0, caption = () => null;
+  news.then((n) => { if (!n) return; const list = choose(n, (t) => made.eyes[Math.min(made.eyes.length - 1, Math.round(t / made.step))], tour.duration); log.caption = list; if (!list.length) return; caption = captionAt(list); $('when').textContent = source(n); document.body.classList.add('news'); }).catch((e) => console.error(e));
   const frame = (t) => {
     const n = note(t), el = $('note'); el.style.opacity = n ? n.seen : 0; if (n && el.textContent !== n.name) el.textContent = n.name;
+    const line = caption(t); $('news').style.opacity = line ? line.seen : 0; if (line && $('said').textContent !== line.text) { $('said').textContent = line.text; $('said').className = line.text.includes(' ') ? 'row' : ''; }
     $('bar').style.transform = `scaleX(${t / tour.duration})`;
     veilHorizon(map);
     const c = now(); if (last && log.frames.length < 20000) log.frames.push([+t.toFixed(2), +(c - last).toFixed(1)]); last = c;

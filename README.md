@@ -24,6 +24,8 @@
 | tiles.js | タイルを使う順に先に取る | 地図、軌道 |
 | develop.js | 衛星画像の色を、空中写真に寄せる | ほかのすべて |
 | note.js | 地名を出す時を決める | 地図 |
+| weather.js | 気象庁の漁業気象通報を読み、地点の行と文に分ける | 地図、時刻、画面 |
+| caption.js | 道に関わる言葉を選び、出す時を決める | 通信、画面 |
 | words.js | 日本語と英語の言葉 | ほかのすべて |
 | app.js | つなぐ。検査し、待ち、飛ばす | |
 
@@ -39,4 +41,5 @@
 - 標高: 国土地理院のデータを加工した mapterhorn-japan-bridge。高さは1.5倍で見せる。
 - 海岸線: 地球地図日本 © 国土地理院（[dataofjapan/land](https://github.com/dataofjapan/land) の GeoJSON）を加工。サハリンなどは Natural Earth。`tools/make-coast.py` で作る。
 - 地名: [地名集日本](https://www.gsi.go.jp/kihonjohochousa/gazetteer.html)（国土地理院・海上保安庁）を加工。CSV は [sorami/gazetter-of-japan](https://github.com/sorami/gazetter-of-japan) による。`tools/make-place.py` で作る。
+- 気象通報: 気象庁ホームページの漁業気象通報（放送原稿）。言葉は変えず、道に関わる所だけを出す。
 - カメラ: [michiyuki](https://github.com/dwg7/michiyuki)（CC0）。地図: MapLibre GL JS（BSD-3-Clause）。
