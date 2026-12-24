@@ -70,18 +70,18 @@ function needs(map, tour) {
     for (const id of ['dem', 'far', 'photo', 'close']) {
       const s = style.sources[id]; if (id === 'close' && map.getZoom() < LOW) continue;
       for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain }))
-        for (const key of id === 'dem' ? [`dem/${c.z}/${c.x}/${c.y}`] : made9(c.z, c.x, c.y)) if (!seen.has(key)) seen.set(key, id === 'far' ? Math.max(0, t - AHEAD) : t); // 粗い写真は、ほかより先に
+        for (const key of id === 'dem' ? [`dem/${c.z}/${c.x}/${c.y}`] : made9(c.z, c.x, c.y)) if (!seen.has(key)) seen.set(key, t);
     }
   }
   map.jumpTo(from);
   // 地図は、手前の粗いタイルも別に求める。粗い写真は2段上まで、標高は一番上まで足しておく。
-  const early = (key, need) => { if (!(seen.get(key) <= need)) seen.set(key, need); };
+  const early = (key, need) => { if (!(seen.get(key) <= need)) seen.set(key, need); }, coarse = (key) => key.startsWith(`photo/${FAR}/`);
   for (const [key, need] of [...seen]) {
     const [kind, z, x, y] = key.split('/').map((v, i) => (i ? +v : v));
     if (kind === 'dem') for (let n = 1; z - n >= 5; n++) early(`dem/${z - n}/${x >> n}/${y >> n}`, need);
     else if (z === FAR) for (const k of made9(7, x >> 2, y >> 2)) early(k, need);
   }
-  return [...seen].map(([key, need]) => ({ key, need: Math.max(0, need - 0.8) }));
+  return [...seen].map(([key, t]) => ({ key, need: Math.max(0, t - (coarse(key) ? AHEAD : 0.8)), due: Math.max(0, t - 0.8) })); // 粗い写真は、使う時よりずっと先に取る
 }
 const shift = (v) => ({ ...v, zoom: v.zoom + SHIFT }), view = (camera, h) => shift(mapViewOf(camera, h, 85));
 /** michiyuki に渡す地図。画角の分だけ縮尺をずらすほかは、地図そのもの。 */
