@@ -38,7 +38,7 @@ export function direct(plan) {
   const { seconds, land = null, sights } = plan, start = offing(plan), stop = short(plan), body = stop ? [...stop.line, stop.end] : plan.line, line = start ? [start, ...body] : body, k = STYLE[plan.style ?? 'low'] ?? 1;
   const map = plane(line[line.length >> 1][1]), way = resample(line.map(map.in), 0.5), where = sights.map((s, i) => (i === 0 ? 0 : i === sights.length - 1 ? (way.length - 1) / 2 : nearest(way, map.in(s.at)) / 2));
   const calm = Math.min(1, seconds / 40);
-  const ends = sights.map((s, i) => (i === 0 ? { height: 1.3 * k, stay: 1.2 * calm, along: 6 * calm } : i === sights.length - 1 ? { height: 1.8 * k, stay: 1.5 * calm, along: 4 * calm } : null));
+  const ends = sights.map((s, i) => (i === 0 ? { height: 1.3 * k, stay: 1.2 * calm, along: 6 * calm } : i === sights.length - 1 ? { height: 1.8 * k, stay: (stop ? 2.6 : 1.5) * calm, along: 4 * calm } : null));
 
   // 回る見どころを選ぶ。大事なものから順に、時間があり、隣の円と重ならないものだけ。
   const wish = sights.map((s, i) => { const d = KINDS[s.kind] ?? (s.act === 'orbit' ? KINDS.town : null); return ends[i] || s.act === 'pass' || !d ? null : { ...d, i, r: (d.round ?? ROUND) * d.height * k, rank: s.act === 'orbit' ? 0 : d.rank }; }).filter(Boolean).sort((a, b) => a.rank - b.rank || a.i - b.i);
