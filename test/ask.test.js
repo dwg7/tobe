@@ -45,3 +45,4 @@ test('直し方は、一押しで飛べるリンクにもする', async () => {
   }
   assert.deepEqual(fixes((await plan('#根室から/飛べ')).wrong, 'ja', read('#根室から/飛べ')), []);
 });
+test('列島の縦断でも、間が空かないように見どころを選ぶ', async () => { const { plan: p } = await plan('#稚内から/鹿児島まで/飛べ'); assert.ok(p.sights.length >= 6, p.sights.map((s) => s.name.ja).join()); });

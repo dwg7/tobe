@@ -30,9 +30,10 @@ export async function planOf(ask, book, shoreOf) {
 
   const seconds = (km) => ask.seconds ?? Math.min(90, Math.max(30, 5 * Math.round((20 + km / 30) / 5)));
   const act = (p) => sights.find((s) => same(s, p))?.act ?? 'auto', middle = sights.filter((s, i) => !same(s, from) && !same(s, to) && sights.findIndex((x) => same(x, s)) === i);
-  const way = coast ? coastal(await shoreOf(from.shore), from, to, middle) : direct(from, to, middle);
+  let way = coast ? coastal(await shoreOf(from.shore), from, to, middle) : direct(from, to, middle);
   skipped.push(...way.astray.map((p) => p.name));
   if (!way.sights.length) way.sights = scenic(way, book, from, to, seconds(way.km), coast);
+  if (!coast && way.sights.some((s) => s.d > 12)) way = direct(from, to, way.sights); // 遠くの見どころを選んだら、そこを通る道に引き直す
   const show = ({ name, at, kind }, a) => ({ name, at, kind, act: a });
   return { plan: { seconds: seconds(way.km), style: ask.style, line: way.line, land: way.land, km: Math.round(way.km), sights: [show(from, act(from)), ...way.sights.map((s) => show(s, s.act)), show(to, act(to))] }, skipped };
 }
@@ -41,14 +42,15 @@ export async function planOf(ask, book, shoreOf) {
 function scenic(way, book, from, to, seconds, coast) {
   const n = Math.min(Math.floor(seconds / 12), Math.floor(way.km / 60)), out = [];
   if (n < 1) return out;
-  const near = way.place(book.all.filter((p) => (p.kind === 'cape' || p.ja.endsWith('市') || (!coast && ['mountain', 'lake'].includes(p.kind))) && !same(p, from) && !same(p, to)), coast ? 4 : 12);
+  const far = coast ? 4 : Math.min(80, Math.max(12, (way.km - 300) / 15)); // 長い道は海の上を行くことがあるので、道のりに応じて遠くまで探す
+  const near = way.place(book.all.filter((p) => (p.kind === 'cape' || p.ja.endsWith('市') || (!coast && ['mountain', 'lake'].includes(p.kind))) && !same(p, from) && !same(p, to)), far);
   for (let k = 1; k <= n; k++) {
-    const want = (way.km * k) / (n + 1), room = (way.km * 0.38) / (n + 1), fit = near.filter((p) => Math.abs(p.along - want) < room).sort((a, b) => score(a, want, room) - score(b, want, room))[0];
+    const want = (way.km * k) / (n + 1), room = (way.km * 0.38) / (n + 1), fit = near.filter((p) => Math.abs(p.along - want) < room).sort((a, b) => score(a, want, room, far) - score(b, want, room, far))[0];
     if (fit) out.push({ ...fit, act: 'auto' });
   }
   return out;
 }
-const score = (p, want, room) => Math.abs(p.along - want) / room + (p.kind === 'cape' ? 0 : 0.7);
+const score = (p, want, room, far) => Math.abs(p.along - want) / room + (far > 12 ? p.d / far : 0) + (p.kind === 'cape' ? 0 : 0.7);
 
 
 // 理由と直し方の言葉。
