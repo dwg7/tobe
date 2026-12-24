@@ -32,7 +32,7 @@ export function gazetteer({ pref, place }, also = []) {
   const all = place.map(([kanji, yomi, roman, lng, lat, kind, p, shore, off], id) => {
     const w = tokens(roman), tail = w.length > 1 && new RegExp(`^(${TAIL[kind]})$`).test(w.at(-1));
     return { id, ja: kanji, yomi, roman, at: [lng, lat], kind, pref: pref[p] ?? '', shore, off, name: { ja: cutJa(kanji, kind === 'town' || (kind === 'pref' && kanji !== '北海道') ? kind : ''), en: english(roman, kind) },
-      full: [ja(kanji), ja(yomi), fold(w), mixed(kanji, yomi)], stem: [ja(cutJa(kanji, kind)), ja(yomi), tail ? fold(w.slice(0, -1)) : fold(w).replace(/(misaki|zaki)$/, kind === 'cape' ? '' : '$&'), ...(/[ヶケがガ].$/.test(kanji) && tail ? [fold(w.slice(0, -1)).replace(/ga$/, '')] : [])] };
+      full: [ja(kanji), ja(yomi), fold(w), mixed(kanji, yomi)], stem: [ja(cutJa(kanji, kind)), ja(yomi), tail ? fold(w.slice(0, -1)) : fold(w).replace(/(misaki|zaki)$/, kind === 'cape' ? '' : '$&'), ...(/[ヶケがガ].$/.test(kanji) ? [fold(w).replace(/ga(take|dake|mine|hana|saki)$/, '')] : [])] };
   });
   for (const [name, kanji, more] of also) {
     const p = all.find((x) => x.ja === kanji || x.pref + x.ja === kanji); if (!p) throw new Error(`also: ${kanji}`);

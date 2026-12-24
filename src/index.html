@@ -19,6 +19,7 @@ html,body{height:100%;overflow:hidden;background:#0d2f52;color:#fff;font-family:
 body:not([data-state=loading]):not([data-state=stopped]) #veil{opacity:0}
 body:not([data-state=stopped]) .stop,body[data-state=stopped] h1{display:none}
 #note{position:fixed;left:max(24px,env(safe-area-inset-left));bottom:calc(92px + env(safe-area-inset-bottom));font-size:clamp(30px,8vw,56px);font-weight:600;opacity:0;text-shadow:0 1px 14px #06192ecc,0 0 3px #06192e99;pointer-events:none}
+#fix{display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:auto}#fix a{padding:12px 24px;border-radius:28px;background:#fff;color:#0d2f52;font-weight:600;text-decoration:none}
 #left{position:fixed;left:24px;right:24px;top:max(20px,env(safe-area-inset-top));font-size:14px;line-height:1.7;opacity:0;transition:opacity .6s;text-shadow:0 0 4px #06192e,0 0 4px #06192e;pointer-events:none}[data-state=ended] #left{opacity:1}
 #make{position:fixed;left:24px;bottom:calc(52px + env(safe-area-inset-bottom));padding:14px 18px;border-radius:28px;background:#06192e8c;color:#fff;font-size:15px;text-decoration:none;display:none}[data-state=ended] #make{display:block}[data-state=ended] #note{bottom:calc(128px + env(safe-area-inset-bottom))}[data-state=stopped] #make{display:block;left:50%;transform:translateX(-50%);white-space:nowrap}
 #go{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:56px;height:56px;border:0;border-radius:50%;background:#06192e8c;color:#fff;cursor:pointer;display:grid;place-items:center}
@@ -34,7 +35,7 @@ body:not([data-state=stopped]) .stop,body[data-state=stopped] h1{display:none}
 <body data-state="loading">
 <div id="map"></div>
 <div id="haze"></div>
-<div id="veil" role="status"><h1 id="ask"></h1><p class="stop" id="why"></p><p class="stop" id="how"></p></div>
+<div id="veil" role="status"><h1 id="ask"></h1><p class="stop" id="why"></p><p class="stop" id="how"></p><p class="stop" id="fix"></p></div>
 <p id="left"></p><a id="make" href="ask/"></a>
 <div id="note" aria-live="polite"></div>
 <button id="go" aria-label="止める"><svg class="p" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><svg class="f" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><svg class="r" viewBox="0 0 24 24"><path d="M12 5V1L6 6l6 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>

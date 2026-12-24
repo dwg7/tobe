@@ -87,6 +87,16 @@ const SAY = {
 };
 export const explain = (wrong, lang) => wrong.map((w) => { const [why, how] = SAY[lang][w.why](w); return { why, how }; });
 
+/** 直し方が一つのリンクで済むなら、押せば飛べる形にする。おかしな所が二つ以上あるときは、出さない。 */
+export function fixes(wrong, lang, search) {
+  if (wrong.length !== 1) return [];
+  const [w] = wrong, to = (label, key, value) => { const q = new URLSearchParams(search.replace(/&(amp;)+/g, '&')); q.set(key, value); q.delete('end'); return { label, href: `?${q}&end` }; }, ja = lang === 'ja';
+  if (w.why === 'apart' || w.why === 'inland') return [to(ja ? 'まっすぐ飛ぶ' : 'Fly directly', 'along', 'straight')];
+  if (w.why === 'fast' && w.need <= 180) return [to(ja ? `${w.need}秒で飛ぶ` : `Fly in ${w.need} seconds`, 'sec', w.need)];
+  if (w.why === 'many' || w.why === 'unknown') return w.list.slice(0, 3).map((p) => to(labelOf(p, lang), w.role, labelOf(p, lang)));
+  return [];
+}
+
 /** 頼みを、一文に戻す。開いた人が、何が飛ぶかを先に読める。 */
 export function title({ sights, land, style, seconds }, lang) {
   const a = sights[0].name[lang], b = sights.at(-1).name[lang], high = style === 'high';

@@ -1,7 +1,7 @@
 // 旅: リンクから、飛ぶ計画と、海を塗る面をそろえる。リンクに頼みがなければ、最初の一本にする。データはここで取る。
 import { read } from './ask.js';
 import { gazetteer } from './place.js';
-import { planOf, explain, title, leftOut } from './plan.js';
+import { planOf, explain, fixes, title, leftOut } from './plan.js';
 import { short } from './fit.js';
 import also from './also.js';
 import coast from './coast.json';
@@ -20,11 +20,11 @@ async function seaAround(line) {
   return [0, 1, 2, 3, 4, 5].map((i) => Object.keys(far).flatMap((k) => (fine.get(k) ?? far[k])[i]));
 }
 
-/** 返り値は { plan, sea, left: 寄れなかった所の知らせ } か { stop: { why, how } }。named: 題が決まったら呼ぶ。 */
+/** 返り値は { plan, sea, left: 寄れなかった所の知らせ } か { stop: { why, how, fixes: [{ label, href }] } }。named: 題が決まったら呼ぶ。 */
 export async function journey(search, lang, named) {
   const ask = read(search);
   if (!ask) { const plan = first(coast.line); named(title(plan, lang)); return { plan, sea: coast.sea, left: '' }; }
-  const fail = (wrong) => { const all = explain(wrong, lang); return { stop: { why: all.map((e) => e.why).slice(0, 2).join('\n'), how: all.map((e) => e.how).slice(0, 2).join('\n') } }; };
+  const fail = (wrong) => { const all = explain(wrong, lang); return { stop: { why: all.map((e) => e.why).slice(0, 2).join('\n'), how: all.map((e) => e.how).slice(0, 2).join('\n'), fixes: fixes(wrong, lang, search) } }; };
   if (ask.wrong.some((w) => w.why === 'cut')) return fail([{ why: 'cut' }]);
   const book = gazetteer(await load('place.json'), also), rings = {}, shoreOf = (n) => (rings[n] ??= load(`shore/${n}.json`));
   const made = await planOf(ask, book, shoreOf); if (made.wrong) return fail(made.wrong);

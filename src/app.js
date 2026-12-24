@@ -16,7 +16,7 @@ document.documentElement.lang = lang; $('make').textContent = say.make; $('make'
 const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').textContent = why; $('how').textContent = how; };
 // 0. 頼みを読み、何を見せるかを決める。飛べない頼みなら、ここで理由を出して止まる。
 const trip = await journey(location.search, lang, (title) => { document.title = $('ask').textContent = title; }).catch((e) => { console.error(e); return { stop: { why: say.map, how: say.again } }; });
-if (trip.stop) { $('ask').textContent = ''; stop(trip.stop.why, trip.stop.how); await new Promise(() => {}); }
+if (trip.stop) { $('ask').textContent = ''; stop(trip.stop.why, trip.stop.how); $('fix').append(...(trip.stop.fixes ?? []).map(({ label, href }) => Object.assign(document.createElement('a'), { textContent: label, href }))); await new Promise(() => {}); }
 const { plan, sea: seas } = trip; $('left').textContent = trip.left;
 const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 8000, AHEAD = 12, GIVE_UP = 20000;
 const flight = direct(plan);
