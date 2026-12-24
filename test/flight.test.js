@@ -34,3 +34,9 @@ for (const [name, size] of Object.entries(SCREENS)) test(`${name}: 突端と街�
   }
   assert.ok(j.turn <= 60, `毎秒${j.turn}度`);
 });
+test('along の見どころは、回らずに線の上のまま低く通る', () => {
+  const way = Array.from({ length: 101 }, (_, i) => [141 + i / 80, 42.5]), at = (i) => way[i];
+  const f = direct({ seconds: 30, line: way, land: null, sights: [{ name: { ja: '甲' }, at: at(0), act: 'auto' }, { name: { ja: '乙' }, at: at(50), kind: 'town', act: 'along' }, { name: { ja: '丙' }, at: at(100), act: 'auto' }] }), m = compile(f, way, () => 0), c = m.cues[1];
+  assert.equal(f.sights[1].kind, undefined); assert.ok(m.heights[Math.round((c.from + c.to) / 2 / m.step)] < 1.6);
+  assert.ok(m.eyes.slice(80).every(([, lat]) => Math.abs(lat - 42.5) * 111 < 0.5));
+});
