@@ -30,7 +30,7 @@ export function compile(flight, line, ground, { tilt = 0 } = {}) {
   const stops = flight.sights.filter((s) => s.stay !== undefined), arcOf = (s) => arcs[flight.sights.indexOf(s)];
   const lows = stops.map((s, i, all) => {
     const arc = arcOf(s), half = (arc ? Math.abs(arc.to - arc.from) * DEG * wide(s) : s.along) / 2;
-    const c = i === 0 ? 0 : i === all.length - 1 ? way.length : nearest(p, arc ? mid(arc, wide(s)) : map.in(s.at)) * STEP;
+    const c = i === 0 ? 0 : i === all.length - 1 ? way.length : nearest(p, arc ? mid(arc, wide(s)) : map.in(s.at)) * STEP - (s.short ?? 0); // short: 見どころの、何 km 手前で低くなるか
     return { u0: Math.max(0, c - half), u1: Math.min(way.length, c + half), h: s.height, stay: s.stay };
   });
   const beat = pace(lows, flight.seconds, flight), n = Math.round(flight.seconds / DT), T = Array.from({ length: n + 1 }, (_, i) => i * DT);
@@ -47,13 +47,14 @@ export function compile(flight, line, ground, { tilt = 0 } = {}) {
   const top = soften(under.map((_, i) => [Math.max(...under.slice(Math.max(0, i - span), i + span + 1))]), 0.6 / DT);
   const alt = eye.map((_, i) => top[i][0] + heights[i] * 1000);
 
+  const spans = stops.map((_, k) => [beat.when(lows[k].u0), beat.when(lows[k].u1)]);
   // 目の向き: 線の先。見どころの近くでは、見どころへ寄せる。
   const gaze = eye.map((q, i) => {
     const h = heights[i], a = way.at(run[i][0] + 2 + 4 * h, Math.min(ROUGH, 1.5 * h)), ahead = Math.atan2(a[0] - q[0], a[1] - q[1]) / DEG + flight.lean;
     let bearing = ahead, pitch = flight.pitch;
     stops.forEach((s, k) => {
       if (!s.look && !s.kind) return;
-      const l = map.in(s.look ?? s.at), t0 = beat.when(lows[k].u0), t1 = beat.when(lows[k].u1), [lead, tail] = s.swing ?? [3, 2.6];
+      const l = map.in(s.look ?? s.at), [t0, t1] = spans[k], [lead, tail] = s.swing ?? [3, 2.6];
       const w = smooth((T[i] - t0 + lead) / lead) * (k === lows.length - 1 ? 1 : smooth((t1 + tail - T[i]) / (tail + EARLY)));
       if (!w) return;
       const d = [l[0] - q[0], l[1] - q[1]], far = Math.hypot(...d) * 1000;
@@ -70,7 +71,7 @@ export function compile(flight, line, ground, { tilt = 0 } = {}) {
   const poses = T.map((_, i) => pose(i));
   const shots = poses.slice(1).map((to, i) => ({ type: 'eye', easing: 'linear', duration_s: DT, ...(i ? {} : { from: poses[0] }), to }));
   const cues = flight.sights.map((s) => { // 止まらない所の名前は、そこを過ぎる前後に出す
-    const k = stops.indexOf(s); if (k >= 0) return { name: s.name, from: beat.when(lows[k].u0), to: beat.when(lows[k].u1) };
+    const k = stops.indexOf(s); if (k >= 0) return { name: s.name, from: spans[k][0], to: spans[k][1] };
     const t = beat.when(nearest(p, map.in(s.at)) * STEP); return { name: s.name, from: t - 1, to: t + 0.6 };
   });
   return { script: { shots }, poses, cues, km: way.length, heights, under, alt, eyes: eye.map(map.out), step: DT, flow: beat.flow };

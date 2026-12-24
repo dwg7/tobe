@@ -10,10 +10,10 @@ import { first } from './flight.js';
 
 const CELL = 3, REACH = 1.6;                                // 海の面の一区画(度)。道からこの度数より近い区画は、細かい面を使う
 const query = new URL(import.meta.url).search;
-const load = async (f) => { for (let i = 0; ; i++) { try { const r = await fetch(`data/${f}${query}`); if (!r.ok) throw new Error(`${f} ${r.status}`); return await r.json(); } catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 400 * 2 ** i)); } } };
+export const load = async (f) => { for (let i = 0; ; i++) { try { const r = await fetch(`data/${f}${query}`); if (!r.ok) throw new Error(`${f} ${r.status}`); return await r.json(); } catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 400 * 2 ** i)); } } };
 
 /** 海を塗る面6段。道の近くは細かく、遠くは粗く。 */
-async function seaAround(line) {
+export async function seaAround(line) {
   const near = new Set(), key = (v) => Math.floor(v / CELL) * CELL;
   for (const [x, y] of line) for (const dx of [-REACH, 0, REACH]) for (const dy of [-REACH, 0, REACH]) near.add(`${key(x + dx)}_${key(y + dy)}`);
   const far = await load('sea/far.json'), index = Object.keys(far).filter((k) => near.has(k)), fine = new Map();

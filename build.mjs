@@ -1,7 +1,7 @@
 // site/ を作る: npm run build
 import { build } from 'esbuild'; import { createHash } from 'node:crypto'; import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 rmSync('site', { recursive: true, force: true }); mkdirSync('site');
-await build({ entryPoints: ['src/app.js'], bundle: true, minify: true, format: 'esm', target: 'es2022', outfile: 'site/tobe.js', legalComments: 'none' });
+await build({ entryPoints: { tobe: 'src/app.js', tsuho: 'src/tsuho/app.js' }, bundle: true, minify: true, format: 'esm', target: 'es2022', outdir: 'site', legalComments: 'none' });
 cpSync('data', 'site/data', { recursive: true }); cpSync('src/develop.js', 'site/develop.js');  cpSync('node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs', 'site/maplibre-gl-worker.mjs');
 cpSync('node_modules/maplibre-gl/LICENSE.txt', 'site/maplibre-LICENSE.txt'); writeFileSync('site/.nojekyll', '');
 // 頼み方のページ。生成AIに貼る説明は src/prompt/ の一つだけから作り、そのままの文でも置く。
@@ -9,5 +9,12 @@ const text = Object.fromEntries(['ja', 'en'].map((l) => [l, readFileSync(`src/pr
 mkdirSync('site/ask'); writeFileSync('site/ask/index.html', readFileSync('src/ask.html', 'utf8').replace(/{{(ja|en)}}/g, (_, l) => safe(text[l])));
 for (const l of ['ja', 'en']) writeFileSync(`site/ask/${l}.txt`, text[l] + '\n');
 // 古い部品と新しい部品が混ざらないように、名前に中身の印を付ける。
-const stamp = createHash('sha256').update(readFileSync('site/tobe.js')).update(readFileSync('site/develop.js')).update(readFileSync('data/place.json')).update(readFileSync('data/shore/0.json')).update(readFileSync('data/sea/far.json')).update(readFileSync('data/rail.json')).digest('hex').slice(0, 8);
+const stamp = createHash('sha256').update(readFileSync('site/tobe.js')).update(readFileSync('site/tsuho.js')).update(readFileSync('data/chart.json')).update(readFileSync('site/develop.js')).update(readFileSync('data/place.json')).update(readFileSync('data/shore/0.json')).update(readFileSync('data/sea/far.json')).update(readFileSync('data/rail.json')).digest('hex').slice(0, 8);
 writeFileSync('site/index.html', readFileSync('src/index.html', 'utf8').replace('src="tobe.js"', `src="tobe.js?${stamp}"`));
+// 気象通報のページ /tsuho/ は、同じ舞台の上に、題と、天気図の描画先と、見た目を足して作る。
+const swap = (page, pairs) => pairs.reduce((p, [a, b]) => { if (!p.includes(a)) throw new Error(`index.html: ${a}`); return p.replace(a, () => b); }, page);
+mkdirSync('site/tsuho'); writeFileSync('site/tsuho/index.html', swap(readFileSync('src/index.html', 'utf8'), [
+  ['<meta charset="utf-8">', '<meta charset="utf-8">\n<base href="../">'], ['<title>tobe 飛べ</title>', '<title>気象通報を飛ぶ</title>'],
+  ...['</style>', '<div id="haze"></div>', '<div id="note"', '</summary>'].map((a) => [a, { '</style>': `${readFileSync('src/tsuho/style.css', 'utf8')}</style>`, '<div id="haze"></div>': '<div id="haze"></div>\n<canvas id="chart"></canvas>', '<div id="note"': '<canvas id="mark" width="192" height="192"></canvas>\n<div id="note"', '</summary>': '</summary>気象通報: <a href="https://www.data.jma.go.jp/yoho/gyogyou/">気象庁 漁業気象通報（放送原稿）</a>を加工して天気図に描画｜天気図の陸: Natural Earth｜' }[a]]),
+  ['<summary>', '<summary>気象通報: 気象庁の放送原稿を加工｜'], ['src="tobe.js"', `src="tsuho.js?${stamp}"`],
+]).replace(/<meta name="description"[^>]*>/, '<meta name="description" content="最新の気象通報を、読み上げの順に飛び回り、天気図を描く。 Fly through Japan\'s latest weather bulletin.">'));

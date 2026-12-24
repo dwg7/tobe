@@ -30,6 +30,8 @@ export function sheets(line, shift) {
   if (!line.every(([lng, lat]) => lng > 139.2 && lng < 149 && lat > 41.85 && lat < 45.8)) return [far, photo, { id: 'close', kind: 'photo', ...range(15, 15, 512), from }];
   return [{ ...far, when: 'high' }, { ...photo, when: 'high' }, { id: 'northfar', kind: 'north', ...range(6, 8, 512), when: 'low' }, { id: 'north', kind: 'north', ...range(9, 13, 1024), when: 'low' }, { id: 'northclose', kind: 'north', ...range(14, 14, 1024), from, when: 'low' }];
 }
+/** 日本中を長く飛ぶときの重ね方。枚数を抑えるため、ふだんは一段粗くし、低い間だけ、手前に空中写真を足す。 */
+export const light = (shift) => [{ id: 'far', kind: 'photo', ...range(7, FAR, 256) }, { id: 'photo', kind: 'photo', ...range(FAR + 1, 13, 1024) }, { id: 'close', kind: 'photo', ...range(14, 14, 512), from: 12.6 + shift, when: 'near' }];
 const LOW = 4, HIGH = 8;                                     // km。この間で入れ替わる
 /** 高さ height(km)のとき、その写真をどれだけ濃く出すか。下になる高い側の写真は、上がすっかり覆うまで濃いまま置く。 */
-export const seen = ({ when }, height) => { const low = Math.min(1, Math.max(0, (HIGH - height) / (HIGH - LOW))); return when === 'low' ? low : when === 'high' ? +(low < 1) : 1; };
+export const seen = ({ when }, height) => { const low = Math.min(1, Math.max(0, (HIGH - height) / (HIGH - LOW))); return when === 'near' ? Math.min(1, Math.max(0, (5.5 - height) / 2)) : when === 'low' ? low : when === 'high' ? +(low < 1) : 1; };
