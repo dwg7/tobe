@@ -12,14 +12,14 @@ const $ = (id) => document.getElementById(id), now = () => performance.now(), op
 const options = new URLSearchParams(location.search);
 const lang = pick(options.get('lang'), navigator.language), say = words(lang);
 document.documentElement.lang = lang; document.title = $('ask').textContent = say.ask;
-const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 8000, GIVE_UP = 25000;
+const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 8000, GIVE_UP = 20000;
 const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
 
 const store = larder({
   photo: { url: (z, x, y) => `https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/${z}/${x}/${y}.jpg` },
   dem: { url: (z, x, y) => `https://stars.optgeo.org/mapterhorn-japan-bridge/${z}/${x}/${y}`, none: 'rgb(128,0,0)' },
-});
+}, { cache: options.has('fresh') ? 'reload' : 'default' }); // ?fresh: 端末に残ったタイルを使わずに測る
 // 写真は現像してから渡す。9より小さい縮尺は、配信元では別の写真になるので、9の写真を縮めて作る。
 const rooms = [0, 1].map(() => new Worker(new URL(`develop.js${new URL(import.meta.url).search}`, location.href))), jobs = new Map(); let turn = 0;
 for (const w of rooms) w.onmessage = ({ data }) => { const j = jobs.get(data.id); jobs.delete(data.id); data.error ? j.ng(new Error(data.error)) : j.ok(data.out); };
@@ -35,7 +35,11 @@ maplibregl.setWorkerUrl(new URL('maplibre-gl-worker.mjs', location.href).href);
 const sea = (i) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: coast.sea[i] } }, maxzoom: 12, tolerance: 0.6 });
 // 写真は3段。far: いつも下にある粗い写真。photo: ふつうの写真。close: 低く飛ぶ見どころだけで足す、細かい写真。
 const photo = (minzoom, maxzoom, tileSize) => ({ type: 'raster', tiles: ['tobe://photo/{z}/{x}/{y}'], tileSize, minzoom, maxzoom });
-const LOW = 14;                                             // 地図の縮尺がこれより大きい間が、低く飛ぶ見どころ
+// 画角。縦長の画面では、左右が狭くなって海しか映らない所が出るので、左右が26度を下回らないように広げる。
+// michiyuki は縦の画角を36.87度と決めているので、縮尺をずらして、カメラの場所を同じに保つ。
+const NARROW = 36.87, half = (deg) => Math.tan((deg * Math.PI) / 360);
+const FOV = Math.min(56, Math.max(NARROW, (Math.atan(half(26) * (innerHeight / innerWidth)) * 360) / Math.PI)), SHIFT = Math.log2(half(NARROW) / half(FOV));
+const LOW = 14 + SHIFT;                                             // 地図の縮尺がこれより大きい間が、低く飛ぶ見どころ
 const style = {
   version: 8,
   sources: {
@@ -46,10 +50,10 @@ const style = {
   layers: [
     { id: 'base', type: 'background', paint: { 'background-color': SEA } },
     ...['far', 'photo', 'close'].map((id) => ({ id, type: 'raster', source: id, minzoom: id === 'close' ? LOW : 0, paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-contrast': 0.06 } })),
-    ...[0.55, 0.3, 0.35, 0.45, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
+    ...[0.82, 0.3, 0.35, 0.45, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
   ],
   terrain: { source: 'dem', exaggeration: flight.exaggeration },
-  sky: { 'sky-color': '#5a94cb', 'horizon-color': '#dfeaf0', 'fog-color': '#a9c4d6', 'sky-horizon-blend': 0.75, 'horizon-fog-blend': 0.45, 'fog-ground-blend': 0.72 },
+  sky: { 'sky-color': '#5a94cb', 'horizon-color': '#dfeaf0', 'fog-color': '#a9c6da', 'sky-horizon-blend': 0.75, 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.5 },
 };
 
 const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').textContent = why; $('how').textContent = how; };
@@ -63,13 +67,21 @@ function needs(map, tour) {
     for (const id of ['dem', 'far', 'photo', 'close']) {
       const s = style.sources[id]; if (id === 'close' && map.getZoom() < LOW) continue;
       for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster' }))
-        for (const key of id === 'dem' ? [`dem/${c.z}/${c.x}/${c.y}`] : made9(c.z, c.x, c.y)) if (!seen.has(key)) seen.set(key, t);
+        for (const key of id === 'dem' ? [`dem/${c.z}/${c.x}/${c.y}`] : made9(c.z, c.x, c.y)) if (!seen.has(key)) seen.set(key, id === 'far' ? 0 : t); // 粗い写真は全部を最初に
     }
   }
   map.jumpTo(from);
   return [...seen].map(([key, need]) => ({ key, need: Math.max(0, need - 0.8) }));
 }
-const view = (camera, h) => mapViewOf(camera, h, 85);
+const shift = (v) => ({ ...v, zoom: v.zoom + SHIFT }), view = (camera, h) => shift(mapViewOf(camera, h, 85));
+/** michiyuki に渡す地図。画角の分だけ縮尺をずらすほかは、地図そのもの。 */
+const staged = (map) => new Proxy(map, { get: (m, k) => (k === 'jumpTo' ? (v) => m.jumpTo(shift(v)) : typeof m[k] === 'function' ? m[k].bind(m) : m[k]) });
+
+/** 地図が描く地平線は、本当の地平線より少し手前で終わる。その縁を、もやで隠す。式は MapLibre の地平線と同じ。 */
+function veilHorizon(map) {
+  const h = map.getCanvas().clientHeight, up = ((90 - map.getPitch()) * Math.PI) / 180, half = Math.tan((map.getVerticalFieldOfView() * Math.PI) / 360);
+  $('haze').style.transform = `translateY(${(h / 2) * (1 - Math.min(Math.tan(up) * 0.85, Math.tan(up - 0.0131)) / half)}px)`;
+}
 
 async function start() {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -77,6 +89,7 @@ async function start() {
   const keys = around(coast.line, COARSE, 12), asked = keys.map((k) => ({ key: `dem/${k}`, need: -1 }));
   store.plan(asked);
   const map = new maplibregl.Map({ container: 'map', style, center: coast.line[0], zoom: 9, pitch: 70, maxPitch: 85, interactive: false, attributionControl: false, fadeDuration: 0, canvasContextAttributes: { antialias: false }, pixelRatio: Math.min(devicePixelRatio, 2), maxTileCacheSize: 400 });
+  map.setVerticalFieldOfView(FOV);
   window.tobe.map = map;
   map.on('error', (e) => { (log.errors ??= []).length < 20 && log.errors.push(String(e.error?.message ?? e.error)); });
   const [{ ground, missing }] = await Promise.all([survey(keys, (k) => store.get(`dem/${k}`), COARSE, flight.exaggeration), new Promise((r) => map.once('style.load', r))]);
@@ -84,7 +97,7 @@ async function start() {
   if (missing.length) return stop(say.ground, say.again);
 
   // 2. 軌道にして、飛ぶ前に検査する。
-  const made = compile(flight, coast.line, ground), viewport = { width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight };
+  const made = compile(flight, coast.line, ground, { tilt: (FOV - NARROW) / 4 }), viewport = { width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight };
   const tour = compileTour(made.script, { viewport, world: { ground } });
   mark('compiled');
   const room = made.eyes.map((e, i) => made.alt[i] - (ground(...e) ?? Infinity)), low = Math.min(...room);
@@ -100,8 +113,9 @@ async function start() {
   let ready = false;
   while (!ready) {
     await new Promise((r) => setTimeout(r, 120));
-    const spent = now() - began, rate = Math.max(1, (store.count.got + store.count.none - got0) / (spent / 1000)), first = store.left(1.5);
-    ready = !first && (inTime(store.waiting(), rate) || spent > PATIENCE);
+    const spent = now() - began, bad = store.count.failed, rate = Math.max(1, (store.count.got + store.count.none - got0) / (spent / 1000)), base = store.left(0), first = store.left(1.5);
+    ready = !base && ((!first && inTime(store.waiting(), rate)) || spent > PATIENCE); // 粗い写真が全部あれば、8秒で飛ぶ。穴は開かない
+    if (bad > 20 || (ready && bad > 3)) return stop(say.map, say.again);
     $('bar').style.transform = `scaleX(${Math.min(1, spent / PATIENCE)})`;
     if (!ready && spent > GIVE_UP) return stop(say.map, say.again);
   }
@@ -113,17 +127,24 @@ async function start() {
   const frame = (t) => {
     const n = note(t), el = $('note'); el.style.opacity = n ? n.seen : 0; if (n && el.textContent !== n.name) el.textContent = n.name;
     $('bar').style.transform = `scaleX(${t / tour.duration})`;
+    veilHorizon(map);
     const c = now(); if (last && log.frames.length < 20000) log.frames.push([+t.toFixed(2), +(c - last).toFixed(1)]); last = c;
   };
   const state = (s) => { document.body.dataset.state = s; $('go').setAttribute('aria-label', say[s] ?? ''); last = 0; };
-  const fly = () => { state('flying'); handle = playShots(map, tour.script, { groundAt: ground, ignoreInput: () => true, onFrame: frame, onEnd: (r) => { if (r === 'done') { state('ended'); log.after ??= { ...store.count }; mark('done'); } } }); };
+  // ?info を付けると、飛び終えた後に数字を出す(実機で確かめるため)。
+  const report = () => {
+    const f = log.frames.filter(([, ms]) => ms < 2000).map(([, ms]) => ms).sort((a, b) => a - b), at = (p) => f[Math.floor(f.length * p)] ?? 0;
+    log.sum = { wait_s: log.marks.ready / 1000, fps: Math.round(1000 / at(0.5)), slow5_ms: at(0.95), over50ms: f.filter((x) => x > 50).length, frames: f.length, tiles: log.planned, slipped: store.slipped(log.t0, 0.8), failed: store.count.failed, MB: +(store.count.bytes / 1e6).toFixed(1), clearance_m: log.clearance, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}` };
+    if (options.has('info')) { $('info').hidden = false; $('info').textContent = Object.entries(log.sum).map(([k, v]) => `${k} ${v}`).join('\n'); }
+  };
+  const fly = () => { log.t0 ??= now(); state('flying'); handle = playShots(staged(map), tour.script, { groundAt: ground, ignoreInput: () => true, onFrame: frame, onEnd: (r) => { if (r === 'done') { state('ended'); log.after ??= { ...store.count }; mark('done'); report(); } } }); };
   const press = () => { const s = document.body.dataset.state; if (s === 'flying') { handle.setRate(0); state('paused'); } else if (s === 'paused') { state('flying'); handle.setRate(1); } else if (s === 'ended' || s === 'waiting') fly(); };
   $('go').onclick = (e) => { e.stopPropagation(); press(); };
   $('map').onclick = () => { if (['flying', 'paused'].includes(document.body.dataset.state)) press(); };
   document.addEventListener('keydown', (e) => { if (e.key === ' ' && e.target === document.body) { e.preventDefault(); press(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden && document.body.dataset.state === 'flying') press(); });
-  window.tobe.show = (t) => { if (!handle) fly(); state('paused'); handle.setRate(0); handle.seek(t); };
+  window.tobe.show = (t) => { if (!handle || document.body.dataset.state === 'ended') fly(); state('paused'); handle.setRate(0); handle.seek(t); };
   mark('fly');
-  if (calm || document.hidden || options.has('wait')) { map.jumpTo(view(tour.sample(0).camera, viewport.height)); state('waiting'); } else fly();
+  if (calm || document.hidden || options.has('wait')) { map.jumpTo(view(tour.sample(0).camera, viewport.height)); veilHorizon(map); state('waiting'); } else fly();
 }
 start().catch((e) => { console.error(e); stop(say.broke, `${say.again} (${e.message})`); });

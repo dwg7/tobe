@@ -25,7 +25,7 @@ coast = km(LineString(ring[b:a + 1]))
 print('海岸の長さ km', round(coast.length))
 
 # 飛ぶ目安: 8km より狭い入り江や砂嘴の内側を埋めた陸の、少し沖
-R, OFF = 8, 1.0
+R, OFF = 8, 0.3
 hull = km(hokkaido).buffer(R).buffer(-R + OFF)
 out = hull.exterior
 A, B = Point(145.583 * KX, 43.336 * KY), Point(141.678 * KX, 45.418 * KY)

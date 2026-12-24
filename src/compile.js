@@ -6,10 +6,10 @@ const DEG = Math.PI / 180, STEP = 0.5, DT = 0.05;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
 const turn = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 
-/** flight: src/flight.js。line: [経度, 緯度] の列。ground(lng, lat): 誇張した後の地面の高さ m。 */
-export function compile(flight, line, ground) {
+/** flight: src/flight.js。line: [経度, 緯度] の列。ground(lng, lat): 誇張した後の地面の高さ m。tilt: 縦長の画面で、少し下を見る角度。 */
+export function compile(flight, line, ground, { tilt = 0 } = {}) {
   const map = plane(line[line.length >> 1][1]);
-  let p = resample(line.map(map.in), STEP);
+  let p = resample((flight.from ? [flight.from, ...line] : line).map(map.in), STEP);
   for (const s of flight.sights) if (s.round) p = resample(detour(p, { ...s.round, at: map.in(s.round.at ?? s.at) }), STEP);
   const way = scales(p, STEP);
   const lows = flight.sights.map((s, i, all) => {
@@ -32,7 +32,7 @@ export function compile(flight, line, ground) {
 
   // 目の向き: 線の先。見どころの近くでは、見どころへ寄せる。
   const gaze = eye.map((q, i) => {
-    const h = heights[i], a = way.at(run[i][0] + 2 + 4 * h, 1.5 * h), ahead = Math.atan2(a[0] - q[0], a[1] - q[1]) / DEG;
+    const h = heights[i], a = way.at(run[i][0] + 2 + 4 * h, 1.5 * h), ahead = Math.atan2(a[0] - q[0], a[1] - q[1]) / DEG + flight.lean;
     let bearing = ahead, pitch = flight.pitch;
     flight.sights.forEach((s, k) => {
       if (!s.look) return;
@@ -49,7 +49,7 @@ export function compile(flight, line, ground) {
   for (let i = 1; i < gaze.length; i++) gaze[i][0] = gaze[i - 1][0] + turn(gaze[i][0] - gaze[i - 1][0]);
   const look = soften(gaze, 0.7 / DT);
 
-  const pose = (i) => { const [lng, lat] = map.out(eye[i]); return { lng, lat, alt: alt[i], bearing: look[i][0], pitch: clamp(look[i][1], 0, 84) }; };
+  const pose = (i) => { const [lng, lat] = map.out(eye[i]); return { lng, lat, alt: alt[i], bearing: look[i][0], pitch: clamp(look[i][1] - tilt, 0, 84) }; };
   const shots = T.slice(1).map((_, i) => ({ type: 'eye', easing: 'linear', duration_s: DT, ...(i ? {} : { from: pose(0) }), to: pose(i + 1) }));
   const cues = flight.sights.map((s, k) => ({ name: s.name, from: beat.when(lows[k].u0), to: beat.when(lows[k].u1) }));
   return { script: { shots }, cues, km: way.length, heights, under, alt, eyes: eye.map(map.out), step: DT, flow: beat.flow };

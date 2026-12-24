@@ -2,7 +2,7 @@
 const blank = (color) => { let p; return () => (p ??= new Promise((r) => { const c = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }); const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 1, 1); c.toBlob(async (b) => r(await b.arrayBuffer()), 'image/png'); })); };
 
 /** sources: { 名前: { url, none } }。none: 配信元に絵がない所(404)で代わりに使う色。なければ null を返す。 */
-export function larder(sources, { lanes = 16 } = {}) {
+export function larder(sources, { lanes = 16, cache = 'default' } = {}) {
   const have = new Map(), queue = [], count = { got: 0, bytes: 0, failed: 0, none: 0, late: 0, unplanned: 0 };
   const empty = Object.fromEntries(Object.entries(sources).filter(([, s]) => s.none).map(([k, s]) => [k, blank(s.none)]));
   let busy = 0;
@@ -10,7 +10,7 @@ export function larder(sources, { lanes = 16 } = {}) {
     const s = sources[item.key.split('/')[0]], url = s.url(...item.key.split('/').slice(1));
     for (let tries = 0; ; tries++) {
       try {
-        const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
+        const r = await fetch(url, { cache, signal: AbortSignal.timeout(12000) });
         if (r.status === 404 || r.status === 204) { count.none++; return s.none ? await empty[item.key.split('/')[0]]() : null; }
         if (!r.ok) throw new Error(String(r.status));
         const b = await r.arrayBuffer(); count.got++; count.bytes += b.byteLength; return b;
@@ -21,7 +21,7 @@ export function larder(sources, { lanes = 16 } = {}) {
     while (busy < lanes && queue.length) {
       const item = queue.shift(); if (item.started) continue;
       item.started = true; busy++;
-      fetchOne(item).then((b) => { item.done = true; item.ok(b); }, (e) => { item.done = true; item.bad = true; item.ng(e); }).finally(() => { busy--; pump(); });
+      fetchOne(item).then((b) => { item.done = true; item.at = performance.now(); item.ok(b); }, (e) => { item.done = true; item.bad = true; item.ng(e); }).finally(() => { busy--; pump(); });
     }
   };
   const want = (key, need = 0) => {
@@ -43,6 +43,8 @@ export function larder(sources, { lanes = 16 } = {}) {
     },
     /** まだの枚数。before 秒までに使うものだけ数える。 */
     left: (before = Infinity) => { let n = 0; for (const it of have.values()) if (!it.done && it.need <= before) n++; return n; },
+    /** began(ms)に飛び始めて、使う時(need + slack 秒)に間に合わなかった枚数。 */
+    slipped: (began, slack) => [...have.values()].filter((it) => it.need >= 0 && !(it.at <= began + (it.need + slack) * 1000)).length,
     waiting: () => [...have.values()].filter((it) => !it.done).sort((a, b) => a.need - b.need),
   };
 }
