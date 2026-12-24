@@ -1,0 +1,51 @@
+// タイル: 使う順に先に取り、地図には手元から渡す。まだ来ていないものは、粗い絵が下に見える(地図も軌道も知らない)。
+const blank = (color) => { let p; return () => (p ??= new Promise((r) => { const c = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }); const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 1, 1); c.toBlob(async (b) => r(await b.arrayBuffer()), 'image/png'); })); };
+
+/** sources: { 名前: { url, none } }。none: 配信元に絵がない所(404)で代わりに使う色。なければ null を返す。 */
+export function larder(sources, { lanes = 16 } = {}) {
+  const have = new Map(), queue = [], count = { got: 0, bytes: 0, failed: 0, none: 0, late: 0, unplanned: 0 };
+  const empty = Object.fromEntries(Object.entries(sources).filter(([, s]) => s.none).map(([k, s]) => [k, blank(s.none)]));
+  let busy = 0;
+  const fetchOne = async (item) => {
+    const s = sources[item.key.split('/')[0]], url = s.url(...item.key.split('/').slice(1));
+    for (let tries = 0; ; tries++) {
+      try {
+        const r = await fetch(url, { signal: AbortSignal.timeout(12000) });
+        if (r.status === 404 || r.status === 204) { count.none++; return s.none ? await empty[item.key.split('/')[0]]() : null; }
+        if (!r.ok) throw new Error(String(r.status));
+        const b = await r.arrayBuffer(); count.got++; count.bytes += b.byteLength; return b;
+      } catch (e) { if (tries >= 2) { count.failed++; throw e; } await new Promise((r) => setTimeout(r, 300 * 2 ** tries)); }
+    }
+  };
+  const pump = () => {
+    while (busy < lanes && queue.length) {
+      const item = queue.shift(); if (item.started) continue;
+      item.started = true; busy++;
+      fetchOne(item).then((b) => { item.done = true; item.ok(b); }, (e) => { item.done = true; item.bad = true; item.ng(e); }).finally(() => { busy--; pump(); });
+    }
+  };
+  const want = (key, need = 0) => {
+    let it = have.get(key);
+    if (!it) { it = { key, need }; it.data = new Promise((ok, ng) => { it.ok = ok; it.ng = ng; }); it.data.catch(() => {}); have.set(key, it); queue.push(it); }
+    return it;
+  };
+  return {
+    count,
+    get: (key) => want(key).data,
+    /** [{ key, need(秒) }] を、使う順に取り始める。 */
+    plan(list) { for (const { key, need } of list) want(key, need); queue.sort((a, b) => a.need - b.need); pump(); },
+    /** 地図からの求め。手元になければ、いちばん先に取る。 */
+    async serve(key) {
+      const known = have.has(key), it = want(key);
+      if (!known) count.unplanned++;
+      if (!it.done) { count.late++; if (!it.started) { const i = queue.indexOf(it); queue.splice(i, 1); queue.unshift(it); pump(); } }
+      return it.data;
+    },
+    /** まだの枚数。before 秒までに使うものだけ数える。 */
+    left: (before = Infinity) => { let n = 0; for (const it of have.values()) if (!it.done && it.need <= before) n++; return n; },
+    waiting: () => [...have.values()].filter((it) => !it.done).sort((a, b) => a.need - b.need),
+  };
+}
+
+/** 飛びながら間に合うか。rate: 1秒に取れる枚数。待ち行列のどの一枚も、使う時までに届く見込みなら true。 */
+export const inTime = (waiting, rate, margin = 1) => waiting.every((it, i) => (i + 1) / rate <= it.need - margin);
