@@ -36,7 +36,7 @@ test('見どころがなければ、道のそばから選ぶ', async () => { con
 test('同じ名前の見どころは、道に近いほう', async () => { const { plan: p } = await plan('#from-Matsumoto/Mt.-Yari/Tateyama/to-Toyama/fly'); assert.deepEqual(p.sights.slice(1, 3).map((s) => s.name.ja), ['槍ヶ岳', '立山']); });
 test('速すぎる頼みには、飛べる秒数を答える', async () => { const q = '#from-Aomori/to-Shimonoseki/along-the-coast/in-20-seconds/fly', { plan: p } = await plan(q), need = await short(p, async (seconds) => (await planOf({ ...read(q), seconds }, book, (n) => load(`shore/${n}.json`))).plan); assert.ok(need > 20 && need <= 120, need); });
 test('生成AIが書いたリンクは、ぜんぶ飛べる', async () => {
-  const links = readFileSync(new URL('written/claude.txt', import.meta.url), 'utf8').split('\n').filter((l) => l.startsWith('?')); assert.equal(links.length, 60);
+  const links = readFileSync(new URL('written/claude.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^#[^# ]/.test(l)); assert.equal(links.length, 60);
   for (const q of links) { const r = await plan(q); assert.ok(r.plan, q); assert.equal(await short(r.plan, () => null), null, q); }
 });
 test('直し方は、一押しで飛べるリンクにもする', async () => {

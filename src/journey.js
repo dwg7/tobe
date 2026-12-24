@@ -31,6 +31,9 @@ export async function journey({ search, hash }, lang, named) {
   const made = await planOf(ask, book, shoreOf); if (made.wrong) return fail(made.wrong);
   named(title(made.plan, lang));
   const need = await short(made.plan, async (seconds) => (await planOf({ ...ask, seconds }, book, shoreOf)).plan);
-  if (need) return fail([{ why: 'fast', what: made.plan.seconds, need }]);
+  if (need) {
+    const bare = need > 180 && ask.see.length ? (await planOf({ ...ask, see: [] }, book, shoreOf)).plan : null; // 寄り道が遠すぎるだけなら、そう言う
+    return fail([{ why: 'fast', what: made.plan.seconds, need, bare: !!bare && !(await short(bare, () => null)) }]);
+  }
   return { plan: made.plan, sea: await seaAround(made.plan.line), left: leftOut(made.skipped, lang) };
 }

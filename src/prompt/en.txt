@@ -6,7 +6,7 @@ https://dwg7.unopengis.org/tobe/#around-Sado-Island/in-60-seconds/fly
 
 The parts, in order
 - from-PLACE  always. Only to circle an island, write around-ISLAND instead.
-- sights on the way: 0 to 5 names, in the order they are passed. If I name none, pick two or three famous ones. Write around-PLACE for one that deserves a closer look.
+- sights on the way: 0 to 5 names, in the order they are passed. If I name none, pick two or three famous ones close to the route, never ones that mean turning back. Write around-PLACE for one that deserves a closer look.
 - to-PLACE  always, except when circling an island.
 - along-the-coast  only to follow the coastline. Both ends must be near the sea on the same island. Without it, the flight goes straight.
 - in-40-seconds  15 to 180. Use 40 if I do not say.

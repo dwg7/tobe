@@ -67,7 +67,7 @@ const SAY = {
     inland: (w) => [`「${w.what}」は、海岸から離れています。`, '海のそばの地名にするか、まっすぐ飛んでください。'],
     apart: (w) => [`${w.a.name.ja}と${w.b.name.ja}は別の島なので、海岸でつながっていません。`, 'まっすぐなら飛べます。'],
     nowhere: () => ['出発と到着が、同じ所です。', '到着を変えるか、島なら「〜を一周」と書いてください。'],
-    fast: (w) => [`${w.what}秒では、速すぎて景色が読めません。`, w.need > 180 ? '近い所どうしにしてください。' : `${w.need}秒あれば飛べます。`],
+    fast: (w) => [`${w.what}秒では、速すぎて景色が読めません。`, w.need > 180 ? (w.bare ? '見どころを道の近くから選び直せば、飛べます。' : '近い所どうしにしてください。') : `${w.need}秒あれば飛べます。`],
   },
   en: {
     cut: () => ['This link seems to be cut off.', 'Open the whole link. It should finish with "fly".'],
@@ -82,7 +82,7 @@ const SAY = {
     inland: (w) => [`"${w.what}" is far from the coast.`, 'Choose a place by the sea, or fly directly.'],
     apart: (w) => [`${w.a.name.en} and ${w.b.name.en} are on different islands, so no coast connects them.`, 'You can fly directly.'],
     nowhere: () => ['The start and the destination are the same place.', 'Change the destination, or write "around-" and the name of an island.'],
-    fast: (w) => [`${w.what} seconds is too fast to see anything.`, w.need > 180 ? 'Choose places closer together.' : `It takes ${w.need} seconds.`],
+    fast: (w) => [`${w.what} seconds is too fast to see anything.`, w.need > 180 ? (w.bare ? 'Choose sights closer to the route.' : 'Choose places closer together.') : `It takes ${w.need} seconds.`],
   },
 };
 export const explain = (wrong, lang) => wrong.map((w) => { const [why, how] = SAY[lang][w.why](w); return { why, how }; });
@@ -94,6 +94,7 @@ export function fixes(wrong, lang, ask) {
   if (w.why === 'cut' && ask.from && ask.to) return [to(ja ? 'このまま飛ぶ' : 'Fly anyway', {})];
   if (['apart', 'inland', 'rail', 'way?'].includes(w.why) && ask.from && ask.to) return [to(ja ? 'まっすぐ飛ぶ' : 'Fly directly', { along: 'straight' })];
   if (w.why === 'fast' && w.need <= 180) return [to(ja ? `${w.need}秒で飛ぶ` : `Fly in ${w.need} seconds`, { seconds: w.need })];
+  if (w.why === 'fast' && w.bare) return [to(ja ? '見どころを任せて飛ぶ' : 'Let the page choose the sights', { see: [] })];
   if (w.why === 'many' || w.why === 'unknown') return w.list.slice(0, 3).map((p) => to(labelOf(p, lang), ask.from === ask.to ? { from: labelOf(p, lang), to: labelOf(p, lang) } : { [w.role]: labelOf(p, lang) }));
   return [];
 }
