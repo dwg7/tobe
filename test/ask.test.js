@@ -16,7 +16,7 @@ test('合格の一本: 海岸を左に見て、約650km', async () => {
 });
 test('日本語と英語、% の記号、二重の %、全角、続けて書いた文でも、同じ計画になる', async () => {
   const want = JSON.stringify(await plan(ONE)), once = '#' + encodeURIComponent(JA.slice(1));
-  for (const q of [JA, once, once.replace(/%2F/g, '/'), once.replace(/%/g, '%25'), JA.replace('40', '４０'), JA.replace(/\//g, '／'), JA + '。', JA + ')', JA + '/', ONE.replace(/-/g, '%20'), ONE.replace(/-/g, '_'), '#根室から、知床岬、網走を回って、宗谷岬、稚内まで、海岸線を40秒で低く飛べ', '#根室から知床岬、網走を回って宗谷岬、稚内まで海沿いに40秒で飛べ']) assert.equal(JSON.stringify(await plan(q)), want, q);
+  for (const q of [JA, once, once.replace(/%2F/g, '/'), once.replace(/%/g, '%25'), JA.replace('40', '４０'), JA.replace(/\//g, '／'), JA + '。', JA + ')', JA + '/', ONE.replace(/-/g, '%20'), ONE.replace(/-/g, '_'), '#根室から、知床岬、網走を回って、宗谷岬、稚内まで、海岸線を40秒で低く飛べ', '#根室から知床岬、網走を回って宗谷岬、稚内まで海沿いに40秒で低く飛べ']) assert.equal(JSON.stringify(await plan(q)), want, q);
   assert.equal(tongue(JA), 'ja'); assert.equal(tongue(once), 'ja'); assert.equal(tongue(ONE), 'en'); assert.equal(tongue(''), null);
 });
 test('頼みとリンクは、行き来しても変わらない', async () => { for (const q of [JA, ONE, '#佐渡島を一周/飛べ', '#around-Sado-Island/in-60-seconds/fly', '#from-Sapporo/to-Kushiro/high/fly']) assert.deepEqual(read(write(read(q), tongue(q))), read(q)); });
@@ -36,7 +36,7 @@ test('見どころがなければ、道のそばから選ぶ', async () => { con
 test('同じ名前の見どころは、道に近いほう', async () => { const { plan: p } = await plan('#from-Matsumoto/Mt.-Yari/Tateyama/to-Toyama/fly'); assert.deepEqual(p.sights.slice(1, 3).map((s) => s.name.ja), ['槍ヶ岳', '立山']); });
 test('速すぎる頼みには、飛べる秒数を答える', async () => { const q = '#from-Aomori/to-Shimonoseki/along-the-coast/in-20-seconds/fly', { plan: p } = await plan(q), need = await short(p, async (seconds) => (await planOf({ ...read(q), seconds }, book, (n) => load(`shore/${n}.json`))).plan); assert.ok(need > 20 && need <= 120, need); });
 test('生成AIが書いたリンクは、ぜんぶ飛べる', async () => {
-  const links = readFileSync(new URL('written/claude.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^#[^# ]/.test(l)); assert.equal(links.length, 80);
+  const links = readFileSync(new URL('written/claude.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^#[^# ]/.test(l)); assert.equal(links.length, 100);
   for (const q of links) { const r = await plan(q); assert.ok(r.plan, q); assert.equal(await short(r.plan, () => null), null, q); }
 });
 test('直し方は、一押しで飛べるリンクにもする', async () => {

@@ -35,7 +35,7 @@ const RULES = [
 /** hash: location.hash。頼みが書かれていなければ null。 */
 export function read(hash) {
   const raw = hash.replace(/^#/, ''); if (!raw.trim()) return null;
-  const a = { from: null, to: null, along: null, style: 'low', seconds: null, see: [], wrong: [] }, text = plain(raw);
+  const a = { from: null, to: null, along: null, style: null, seconds: null, see: [], wrong: [] }, text = plain(raw);
   if (text === null) { a.wrong.push({ why: 'garbled' }); return a; }
   if (!END.test(text)) a.wrong.push({ why: 'cut' });
   const body = text.replace(END, ''), ja = /[\u3040-\u30ff\u3400-\u9fff]/.test(body);
@@ -58,7 +58,7 @@ export function read(hash) {
 export function write({ from, to, along, style, seconds, see }, lang) {
   const loop = from === to && along === 'coast', dash = (s) => s.trim().replace(/,?\s+/g, '-'), sights = see.map((s) => (lang === 'ja' ? s.name + (s.act === 'orbit' ? 'を回って' : '') : (s.act === 'orbit' ? 'around-' : '') + dash(s.name)));
   const parts = lang === 'ja'
-    ? [loop ? `${from}を一周` : `${from}から`, ...sights, !loop && `${to}まで`, !loop && along === 'coast' && '海岸線を', seconds && `${seconds}秒で`, style === 'high' && '高く', '飛べ']
-    : [loop ? `around-${dash(from)}` : `from-${dash(from)}`, ...sights, !loop && `to-${dash(to)}`, !loop && along === 'coast' && 'along-the-coast', seconds && `in-${seconds}-seconds`, style === 'high' && 'high', 'fly'];
+    ? [loop ? `${from}を一周` : `${from}から`, ...sights, !loop && `${to}まで`, !loop && along === 'coast' && '海岸線を', seconds && `${seconds}秒で`, { low: '低く', high: '高く' }[style], '飛べ']
+    : [loop ? `around-${dash(from)}` : `from-${dash(from)}`, ...sights, !loop && `to-${dash(to)}`, !loop && along === 'coast' && 'along-the-coast', seconds && `in-${seconds}-seconds`, style, 'fly'];
   return `#${parts.filter(Boolean).join('/')}`;
 }

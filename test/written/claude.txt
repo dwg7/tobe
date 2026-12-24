@@ -86,3 +86,25 @@
 #from-Nagasaki/around-Mt.-Unzen/around-Sakurajima/to-Kagoshima/in-40-seconds/fly
 #from-Minato-Tokyo/Mt.-Fuji/Lake-Biwa/to-Osaka/in-40-seconds/fly
 #from-Sapporo/Lake-Towada/Mt.-Fuji/Lake-Biwa/to-Fukuoka/in-90-seconds/fly
+
+## Claude Haiku(同じ初めての頼み20本。いまの説明)
+#札幌から/洞爺湖/北海道駒ヶ岳/函館まで/飛べ
+#沖縄本島を一周/残波岬/辺戸岬/海岸線を/低く/飛べ
+#大田区から/伊豆半島/潮岬/泉佐野市まで/飛べ
+#大阪市から/小豆島/尾道市/下関市まで/60秒で/飛べ
+#静岡市から/富士山を回って/甲府市まで/飛べ
+#稚内市から/鳥取県大山/宮島/鹿児島市まで/飛べ
+#千葉市から/房総半島/銚子市まで/海岸線を/飛べ
+#淡路島を一周/洲本市/南あわじ市/45秒で/飛べ
+#長崎市から/西彼杵半島/平戸市/五島市まで/飛べ
+#坂井市から/越前岬/敦賀市/小浜市/宮津市まで/海岸線を/低く/飛べ
+#from-Takamatsu/Kanonji/to-Kochi/along-the-coast/fly
+#from-Otaru/around-Shakotan-Peninsula/to-Iwanai/low/fly
+#from-Kyoto/Okayama/Kurashiki/to-Hiroshima/in-30-seconds/fly
+#from-Nagoya/Mt.-Yari/Mt.-Tate/to-Niigata/in-180-seconds/high/fly
+#around-Awaji-Island/Sumoto/Minamiawaji/fly
+#from-Narita/Yokohama/Hakone/to-Mt.-Fuji/fly
+#from-Hachinohe/Miyako/Kamaishi/Kesennuma/to-Ishinomaki/along-the-coast/fly
+#from-Nagasaki/around-Mt.-Unzen/around-Sakurajima/to-Kagoshima/fly
+#from-Tokyo/Nagoya/Kyoto/to-Osaka/fly
+#from-Sapporo/Tottori-Daisen/Miyajima/to-Fukuoka/in-90-seconds/fly

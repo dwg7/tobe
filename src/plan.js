@@ -101,9 +101,9 @@ export function fixes(wrong, lang, ask) {
 
 /** 頼みを、一文に戻す。開いた人が、何が飛ぶかを先に読める。 */
 export function title({ sights, land, style, seconds }, lang) {
-  const a = sights[0].name[lang], b = sights.at(-1).name[lang], high = style === 'high';
-  if (lang === 'ja') return a === b ? `${a}の海岸線を、${seconds}秒で${high ? '高く' : '低く'}一周せよ` : `${a}から${b}まで、${land ? '海岸線を' : ''}${seconds}秒で${high ? '高く' : '低く'}飛べ`;
-  return a === b ? `Fly ${high ? 'high' : 'low'} around the coast of ${a} in ${seconds} seconds` : `Fly ${high ? 'high' : 'low'} ${land ? 'along the coast ' : ''}from ${a} to ${b} in ${seconds} seconds`;
+  const a = sights[0].name[lang], b = sights.at(-1).name[lang], how = { low: ['低く', 'low '], high: ['高く', 'high '] }[style] ?? ['', '']; // 頼まれていない高さは、言わない
+  if (lang === 'ja') return a === b ? `${a}の海岸線を、${seconds}秒で${how[0]}一周せよ` : `${a}から${b}まで、${land ? '海岸線を' : ''}${seconds}秒で${how[0]}飛べ`;
+  return a === b ? `Fly ${how[1]}around the coast of ${a} in ${seconds} seconds` : `Fly ${how[1]}${land ? 'along the coast ' : ''}from ${a} to ${b} in ${seconds} seconds`;
 }
 /** 寄れなかった見どころの知らせ。 */
 export const leftOut = (skipped, lang) => (skipped.length ? (lang === 'ja' ? `地名の表にないか、道から遠いので、寄らなかった所: ${skipped.map((s) => s.ja ?? s).join('、')}` : `Not visited (not in the list of place names, or too far from the route): ${skipped.map((s) => s.en ?? s).join(', ')}`) : '');
