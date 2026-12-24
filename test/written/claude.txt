@@ -64,3 +64,25 @@
 #from-Hiroshima/Kure/Omishima/to-Matsuyama/in-40-seconds/fly
 #from-Kamakura/around-Enoshima/to-Shimoda/along-the-coast/in-50-seconds/fly
 #from-Tokyo/Sendai/Aomori/to-Sapporo/in-60-seconds/fly
+
+## Claude Sonnet(初めての頼み20本。秒数の書き方を直す前の説明)
+#札幌から/支笏湖/洞爺湖/駒ヶ岳/函館まで/40秒で/飛べ
+#沖縄本島を一周/40秒で/低く/飛べ
+#大田区から/伊豆半島/潮岬/泉佐野市まで/40秒で/飛べ
+#大阪から/淡路島/小豆島/大三島/周防大島/下関まで/60秒で/飛べ
+#静岡から/富士山を回って/河口湖/甲府まで/40秒で/飛べ
+#稚内から/大雪山/十和田湖/富士山/琵琶湖/鹿児島まで/40秒で/飛べ
+#千葉から/富津岬/野島崎/勝浦/銚子まで/海岸線を/90秒で/飛べ
+#淡路島を一周/45秒で/飛べ
+#長崎から/中通島/五島まで/40秒で/飛べ
+#坂井市から/越前岬/若狭湾/宮津まで/海岸線を/40秒で/低く/飛べ
+#from-Takamatsu/Naruto/Cape-Muroto/to-Kochi/along-the-coast/in-40-seconds/fly
+#from-Otaru/around-Shakotan-Peninsula/Cape-Kamui/to-Iwanai/along-the-coast/in-40-seconds/low/fly
+#from-Kyoto/Awaji-Island/Shodo-Island/to-Hiroshima/in-30-seconds/fly
+#from-Nagoya/Mt.-Ontake/Mt.-Yari/Mt.-Tate/to-Niigata/in-90-seconds/high/fly
+#around-Awaji-Island/in-40-seconds/fly
+#from-Narita/Tokyo/Hakone/to-Mt.-Fuji/in-40-seconds/fly
+#from-Hachinohe/Miyako/Kamaishi/Kesennuma/to-Ishinomaki/along-the-coast/in-40-seconds/fly
+#from-Nagasaki/around-Mt.-Unzen/around-Sakurajima/to-Kagoshima/in-40-seconds/fly
+#from-Minato-Tokyo/Mt.-Fuji/Lake-Biwa/to-Osaka/in-40-seconds/fly
+#from-Sapporo/Lake-Towada/Mt.-Fuji/Lake-Biwa/to-Fukuoka/in-90-seconds/fly

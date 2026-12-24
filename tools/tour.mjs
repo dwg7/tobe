@@ -7,7 +7,8 @@ const LIST = process.argv[2]?.startsWith('#') ? process.argv.slice(2) : readFile
 for (const q of LIST) {
   const t0 = performance.now(), ask = read(q), r = ask ? await planOf(ask, book, (n) => load(`shore/${n}.json`)) : { wrong: [] };
   if (!r.plan) { console.log('STOP ', q, '→', explain(r.wrong, 'ja').map((e) => `${e.why} ${e.how}`).join(' ')); continue; }
-  const need = await short(r.plan, async (seconds) => (await planOf({ ...ask, seconds }, book, (n) => load(`shore/${n}.json`))).plan); if (need) { console.log('FAST ', q, '→', explain([{ why: 'fast', what: r.plan.seconds, need }], 'ja').map((e) => e.why + e.how).join()); continue; }
+  const timed = (seconds) => planOf({ ...ask, seconds }, book, (n) => load(`shore/${n}.json`)), need = await short(r.plan, async (s) => (await timed(s)).plan);
+  if (need <= 180 && need && !ask.seconds) Object.assign(r, await timed(need)); else if (need) { console.log('FAST ', q, '→', explain([{ why: 'fast', what: r.plan.seconds, need }], 'ja').map((e) => e.why + e.how).join()); continue; }
   if (r.skipped.length) console.log('      寄れない:', r.skipped.map((s) => s.ja ?? s).join());
   try {
     const f = direct(r.plan), m = compile(f, r.plan.line, () => 0), s = m.poses; let turn = 0; for (let i = 20; i < s.length; i++) turn = Math.max(turn, Math.abs(s[i].bearing - s[i - 20].bearing));

@@ -28,12 +28,14 @@ export async function journey({ search, hash }, lang, named) {
   const fail = (wrong) => { const all = explain(wrong, lang); return { stop: { why: all.map((e) => e.why).slice(0, 2).join('\n'), how: all.map((e) => e.how).slice(0, 2).join('\n'), fixes: fixes(wrong, lang, ask) } }; };
   for (const why of ['cut', 'garbled']) if (ask.wrong.some((w) => w.why === why)) return fail([{ why }]);
   const book = gazetteer(await load('place.json'), also), rings = {}, shoreOf = (n) => (rings[n] ??= load(`shore/${n}.json`));
-  const made = await planOf(ask, book, shoreOf); if (made.wrong) return fail(made.wrong);
+  const timed = (seconds) => planOf({ ...ask, seconds }, book, shoreOf);
+  let made = await planOf(ask, book, shoreOf); if (made.wrong) return fail(made.wrong);
+  let need = await short(made.plan, async (seconds) => (await timed(seconds)).plan);
+  if (need <= 180 && need && !ask.seconds) { made = await timed(need); need = null; } // 秒数が任されていれば、足りる長さにする
   named(title(made.plan, lang));
-  const need = await short(made.plan, async (seconds) => (await planOf({ ...ask, seconds }, book, shoreOf)).plan);
   if (need) {
     const bare = need > 180 && ask.see.length ? (await planOf({ ...ask, see: [] }, book, shoreOf)).plan : null; // 寄り道が遠すぎるだけなら、そう言う
-    return fail([{ why: 'fast', what: made.plan.seconds, need, bare: !!bare && !(await short(bare, () => null)) }]);
+    return fail([{ why: 'fast', what: made.plan.seconds, need, bare: !!bare && !(await short(bare, async () => null)) }]);
   }
   return { plan: made.plan, sea: await seaAround(made.plan.line), left: leftOut(made.skipped, lang) };
 }
