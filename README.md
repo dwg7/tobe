@@ -138,3 +138,15 @@ flowchart TD
 - 鉄道: [国土数値情報（鉄道データ）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html)（国土交通省、CC BY 4.0）2024年度版を加工。`tools/make-rail.py` で作る。
 - 気象通報（`?news` を付けたときだけ）: 気象庁ホームページの漁業気象通報（放送原稿）。言葉は変えず、道に関わる所だけを出す。
 - カメラ: [michiyuki](https://github.com/dwg7/michiyuki)（CC0）。地図: MapLibre GL JS（BSD-3-Clause）。
+
+## ライセンス
+
+tobe のために書いたコードと文書は [CC0 1.0](LICENSE)。許しを求めずに、自由に使ってよい。
+
+次のものは CC0 の対象外で、それぞれの提供元の条件に従う。
+
+- 上の「出典」にあるデータと、それを加工して入れてあるもの: `data/`、`src/coast.json`、`src/station.json`、試験用の気象通報の原稿（`test/`）。鉄道の `data/rail.json` は CC BY 4.0 で、出典の記載が要る。
+- 飛ぶときに読み込む写真と標高のタイル、気象通報。
+- 外部の部品: MapLibre GL JS（BSD-3-Clause）。`vendor/michiyuki.js` は、もとから CC0。
+
+*The code and documents written for tobe are [CC0 1.0](LICENSE). Bundled and streamed data (place names, coastlines, railways, imagery, elevation, weather bulletins) and third-party software keep their own terms; see the sources listed above.*

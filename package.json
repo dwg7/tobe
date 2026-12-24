@@ -1,6 +1,7 @@
 {
   "name": "tobe",
   "private": true,
+  "license": "CC0-1.0",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
