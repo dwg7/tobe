@@ -22,6 +22,7 @@
 | ground.js | 飛ぶ前に粗い標高を取り、地面の高さを答える | 軌道 |
 | compile.js | 上の四つから、michiyuki の台本を作る | 画面、通信 |
 | tiles.js | タイルを使う順に先に取る | 地図、軌道 |
+| album.js | どの配信元の写真を、どの縮尺で使うかを決める | 通信、画面 |
 | develop.js | 衛星画像の色を、空中写真に寄せる | ほかのすべて |
 | note.js | 地名を出す時を決める | 地図 |
 | weather.js | 気象庁の漁業気象通報を読み、地点の行と文に分ける | 地図、時刻、画面 |
@@ -37,7 +38,7 @@
 
 ## 出典
 
-- 写真: 国土地理院 地理院タイル（全国最新写真、全国ランドサットモザイク画像）を加工。データソース: Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）
+- 写真: 国土地理院 地理院タイル（全国最新写真、全国ランドサットモザイク画像）を加工。データソース: Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）。北海道の道では、国土地理院の写真を加工した kitaphoto17（stars.optgeo.org、CC BY 4.0）
 - 標高: 国土地理院のデータを加工した mapterhorn-japan-bridge。高さは強調せず、そのまま（1倍）見せる。
 - 海岸線: 地球地図日本 © 国土地理院（[dataofjapan/land](https://github.com/dataofjapan/land) の GeoJSON）を加工。サハリンなどは Natural Earth。`tools/make-coast.py` で作る。
 - 地名: [地名集日本](https://www.gsi.go.jp/kihonjohochousa/gazetteer.html)（国土地理院・海上保安庁）を加工。CSV は [sorami/gazetter-of-japan](https://github.com/sorami/gazetter-of-japan) による。`tools/make-place.py` で作る。
