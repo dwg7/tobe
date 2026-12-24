@@ -5,7 +5,10 @@ const paint = (d, z) => {
   const sat = z <= 13;
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i], g = d[i + 1], b = d[i + 2];
-    if (sat) { d[i] = 1.05 * r + 0.42 * g; d[i + 1] = 1.08 * g + 4; d[i + 2] = 0.84 * b; }
+    if (sat) {
+      const keep = Math.min(1, Math.max(0, (Math.min(r, g, b) - 130) / 70)), k = 1 - keep; // 雪と雲は、白いまま残す
+      d[i] = keep * r + k * (0.75 * r + 0.34 * g + 8); d[i + 1] = keep * g + k * (0.93 * g + 10); d[i + 2] = keep * b + k * (0.66 * b + 10);
+    }
     else if (r + g + b < 12) d[i + 3] = 0;
   }
 };
