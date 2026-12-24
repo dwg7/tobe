@@ -43,7 +43,7 @@ const LOW = 14 + SHIFT;                                             // 地図の
 const style = {
   version: 8,
   sources: {
-    far: photo(7, FAR, 256), photo: photo(FAR + 1, 14, 512), close: photo(15, 16, 512),
+    far: photo(7, FAR, 256), photo: photo(FAR + 1, 14, 512), close: photo(15, 15, 512),
     dem: { type: 'raster-dem', tiles: ['tobe://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 5, maxzoom: 10 },
     ...Object.fromEntries(coast.sea.map((_, i) => [`sea${i}`, sea(i)])),
   },
@@ -113,7 +113,7 @@ async function start() {
   let ready = false;
   while (!ready) {
     await new Promise((r) => setTimeout(r, 120));
-    const spent = now() - began, bad = store.count.failed, rate = Math.max(1, (store.count.got + store.count.none - got0) / (spent / 1000)), base = store.left(0), first = store.left(1.5);
+    const spent = now() - began, bad = store.count.failed, rate = Math.max(1, (store.count.got + store.count.none - got0) / (spent / 1000)), base = store.left(0), first = store.left(5);
     ready = !base && ((!first && inTime(store.waiting(), rate)) || spent > PATIENCE); // 粗い写真が全部あれば、8秒で飛ぶ。穴は開かない
     if (bad > 20 || (ready && bad > 3)) return stop(say.map, say.again);
     $('bar').style.transform = `scaleX(${Math.min(1, spent / PATIENCE)})`;
@@ -134,7 +134,7 @@ async function start() {
   // ?info を付けると、飛び終えた後に数字を出す(実機で確かめるため)。
   const report = () => {
     const f = log.frames.filter(([, ms]) => ms < 2000).map(([, ms]) => ms).sort((a, b) => a - b), at = (p) => f[Math.floor(f.length * p)] ?? 0;
-    log.sum = { wait_s: log.marks.ready / 1000, fps: Math.round(1000 / at(0.5)), slow5_ms: at(0.95), over50ms: f.filter((x) => x > 50).length, frames: f.length, tiles: log.planned, slipped: store.slipped(log.t0, 0.8), failed: store.count.failed, MB: +(store.count.bytes / 1e6).toFixed(1), clearance_m: log.clearance, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}` };
+    log.sum = { wait_s: log.marks.ready / 1000, fps: Math.round(1000 / at(0.5)), slow5_ms: at(0.95), over50ms: f.filter((x) => x > 50).length, frames: f.length, tiles: log.planned, slipped: store.slipped(log.t0, 0.8), slipped_at: store.slipTimes(log.t0, 0.8), failed: store.count.failed, MB: +(store.count.bytes / 1e6).toFixed(1), clearance_m: log.clearance, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}` };
     if (options.has('info')) { $('info').hidden = false; $('info').textContent = Object.entries(log.sum).map(([k, v]) => `${k} ${v}`).join('\n'); }
   };
   const fly = () => { log.t0 ??= now(); state('flying'); handle = playShots(staged(map), tour.script, { groundAt: ground, ignoreInput: () => true, onFrame: frame, onEnd: (r) => { if (r === 'done') { state('ended'); log.after ??= { ...store.count }; mark('done'); report(); } } }); };
@@ -143,7 +143,7 @@ async function start() {
   $('map').onclick = () => { if (['flying', 'paused'].includes(document.body.dataset.state)) press(); };
   document.addEventListener('keydown', (e) => { if (e.key === ' ' && e.target === document.body) { e.preventDefault(); press(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden && document.body.dataset.state === 'flying') press(); });
-  window.tobe.show = (t) => { if (!handle || document.body.dataset.state === 'ended') fly(); state('paused'); handle.setRate(0); handle.seek(t); };
+  window.tobe.show = (t) => { if (!handle || document.body.dataset.state === 'ended') fly(); state('paused'); handle.setRate(0); handle.seek(t); }; window.tobe.play = () => handle.setRate(1);
   mark('fly');
   if (calm || document.hidden || options.has('wait')) { map.jumpTo(view(tour.sample(0).camera, viewport.height)); veilHorizon(map); state('waiting'); } else fly();
 }
