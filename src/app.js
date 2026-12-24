@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id), now = () => performance.now(), op
 const options = new URLSearchParams(location.search);
 const lang = pick(options.get('lang'), navigator.language), say = words(lang);
 document.documentElement.lang = lang; document.title = $('ask').textContent = say.ask;
-const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 8000, GIVE_UP = 20000;
+const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 8000, AHEAD = 12, GIVE_UP = 20000;
 const plan = first(coast.line), flight = direct(plan);
 const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
@@ -68,15 +68,16 @@ function needs(map, tour) {
     for (const id of ['dem', 'far', 'photo', 'close']) {
       const s = style.sources[id]; if (id === 'close' && map.getZoom() < LOW) continue;
       for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain }))
-        for (const key of id === 'dem' ? [`dem/${c.z}/${c.x}/${c.y}`] : made9(c.z, c.x, c.y)) if (!seen.has(key)) seen.set(key, id === 'far' ? 0 : t); // 粗い写真は全部を最初に
+        for (const key of id === 'dem' ? [`dem/${c.z}/${c.x}/${c.y}`] : made9(c.z, c.x, c.y)) if (!seen.has(key)) seen.set(key, id === 'far' ? Math.max(0, t - AHEAD) : t); // 粗い写真は、ほかより先に
     }
   }
   map.jumpTo(from);
   // 地図は、手前の粗いタイルも別に求める。粗い写真は2段上まで、標高は一番上まで足しておく。
-  for (const key of [...seen.keys()]) {
+  const early = (key, need) => { if (!(seen.get(key) <= need)) seen.set(key, need); };
+  for (const [key, need] of [...seen]) {
     const [kind, z, x, y] = key.split('/').map((v, i) => (i ? +v : v));
-    if (kind === 'dem') for (let n = 1; z - n >= 5; n++) seen.set(`dem/${z - n}/${x >> n}/${y >> n}`, 0);
-    else if (z === FAR) for (const k of made9(7, x >> 2, y >> 2)) if (!seen.has(k)) seen.set(k, 0);
+    if (kind === 'dem') for (let n = 1; z - n >= 5; n++) early(`dem/${z - n}/${x >> n}/${y >> n}`, need);
+    else if (z === FAR) for (const k of made9(7, x >> 2, y >> 2)) early(k, need);
   }
   return [...seen].map(([key, need]) => ({ key, need: Math.max(0, need - 0.8) }));
 }
@@ -122,7 +123,7 @@ async function start() {
   while (!ready) {
     await new Promise((r) => setTimeout(r, 120));
     const spent = now() - began, bad = store.count.failed, rate = Math.max(1, (store.count.got + store.count.none - got0) / (spent / 1000)), base = store.left(0), first = store.left(5);
-    ready = !base && ((!first && inTime(store.waiting(), rate)) || spent > PATIENCE); // 粗い写真が全部あれば、8秒で飛ぶ。穴は開かない
+    ready = !base && ((!first && inTime(store.waiting(), rate)) || spent > PATIENCE); // 先の12秒ぶんの粗い写真があれば、8秒で飛ぶ。残りは飛びながら先に取る
     if (bad > 20 || (ready && bad > 3)) return stop(say.map, say.again);
     $('bar').style.transform = `scaleX(${Math.min(1, spent / PATIENCE)})`;
     if (!ready && spent > GIVE_UP) return stop(say.map, say.again);
