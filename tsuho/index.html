@@ -23,7 +23,6 @@ body:not([data-state=stopped]) .stop,body[data-state=stopped] h1{display:none}
 #fix{display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:auto}#fix a{padding:12px 24px;border-radius:28px;background:#fff;color:#0d2f52;font-weight:600;text-decoration:none}
 #left{position:fixed;left:24px;right:24px;top:max(20px,env(safe-area-inset-top));font-size:14px;line-height:1.7;opacity:0;transition:opacity .6s;text-shadow:0 0 4px #06192e,0 0 4px #06192e;pointer-events:none}[data-state=ended] #left{opacity:1}
 #make{position:fixed;left:24px;bottom:calc(52px + env(safe-area-inset-bottom));padding:14px 18px;border-radius:28px;background:#06192e8c;color:#fff;font-size:15px;text-decoration:none;display:none}[data-state=ended] #make{display:block}[data-state=ended] #note{bottom:calc(128px + env(safe-area-inset-bottom))}[data-state=stopped] #make{display:block;left:50%;transform:translateX(-50%);white-space:nowrap}
-#news{position:fixed;left:max(24px,env(safe-area-inset-left));right:calc(92px + env(safe-area-inset-right));bottom:calc(44px + env(safe-area-inset-bottom));max-width:640px;font-size:15px;line-height:1.55;opacity:0;text-shadow:0 0 3px #06192e,0 1px 8px #06192e;pointer-events:none}#said.row{word-break:keep-all}#news small{font-size:11px;opacity:.85}.news #note{bottom:calc(164px + env(safe-area-inset-bottom))}[data-state=ended] #news{display:none}
 #go{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:calc(40px + env(safe-area-inset-bottom));width:56px;height:56px;border:0;border-radius:50%;background:#06192e8c;color:#fff;cursor:pointer;display:grid;place-items:center}
 #go:focus-visible{outline:3px solid #fff}
 #go svg{width:24px;height:24px;fill:currentColor;display:none}
@@ -37,8 +36,9 @@ body:not([data-state=stopped]) .stop,body[data-state=stopped] h1{display:none}
 #veil h1{white-space:pre-line}
 #mark{position:fixed;left:max(4px,calc(env(safe-area-inset-left) - 12px));bottom:calc(152px + env(safe-area-inset-bottom));width:96px;height:96px;opacity:0;pointer-events:none;filter:drop-shadow(0 0 3px #06192e)}
 .news #note{left:max(100px,calc(env(safe-area-inset-left) + 88px));bottom:calc(172px + env(safe-area-inset-bottom))}
-#news{bottom:auto;top:calc(100dvh - 164px - env(safe-area-inset-bottom));transition:opacity .4s}[data-state=loading] #news,[data-state=stopped] #news{display:none}[data-state=ended] #news{display:block}[data-state=ended] #said{display:none}
-#said.row{font-size:19px;font-weight:600;line-height:1.5}
+#news{position:fixed;left:max(24px,env(safe-area-inset-left));right:calc(92px + env(safe-area-inset-right));max-width:640px;font-size:15px;line-height:1.55;text-shadow:0 0 3px #06192e,0 1px 8px #06192e;pointer-events:none;opacity:0;top:calc(100dvh - 164px - env(safe-area-inset-bottom));transition:opacity .4s}[data-state=loading] #news,[data-state=stopped] #news{display:none}[data-state=ended] #news{display:block}[data-state=ended] #said{display:none}
+#news small{font-size:11px;opacity:.85}
+#said.row{word-break:keep-all;font-size:19px;font-weight:600;line-height:1.5}
 </style>
 <body data-state="loading">
 <div id="map"></div>
@@ -47,11 +47,11 @@ body:not([data-state=stopped]) .stop,body[data-state=stopped] h1{display:none}
 <div id="veil" role="status"><h1 id="ask"></h1><p class="stop" id="why"></p><p class="stop" id="how"></p><p class="stop" id="fix"></p></div>
 <p id="left"></p><a id="make" href="ask/"></a>
 <canvas id="mark" width="192" height="192"></canvas>
-<div id="note" aria-live="polite"></div>
 <div id="news"><small id="when"></small><p id="said"></p></div>
+<div id="note" aria-live="polite"></div>
 <button id="go" aria-label="止める"><svg class="p" viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg><svg class="f" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></svg><svg class="r" viewBox="0 0 24 24"><path d="M12 5V1L6 6l6 5V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></svg></button>
 <details id="credit"><summary>気象通報: 気象庁の放送原稿を加工｜写真: 国土地理院 地理院タイル｜標高: mapterhorn-japan-bridge（国土地理院のデータを加工）｜出典 / Credits</summary>気象通報: <a href="https://www.data.jma.go.jp/yoho/gyogyou/">気象庁 漁業気象通報（放送原稿）</a>を加工して天気図に描画｜天気図の陸: Natural Earth｜写真: <a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院 地理院タイル</a>（全国最新写真、全国ランドサットモザイク画像）を加工。データソース: Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）。北海道の道では、国土地理院の写真を加工した kitaphoto17（stars.optgeo.org、CC BY 4.0）｜標高: 国土地理院のデータを加工した mapterhorn-japan-bridge｜海岸線: 地球地図日本 © 国土地理院を加工、Natural Earth｜地名: <a href="https://www.gsi.go.jp/kihonjohochousa/gazetteer.html">地名集日本</a>（国土地理院）を加工｜鉄道: <a href="https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html">国土数値情報（鉄道データ）</a>（国土交通省、CC BY 4.0）を加工｜<a href="https://maplibre.org/">MapLibre</a>, <a href="https://github.com/dwg7/michiyuki">michiyuki</a></details>
 <pre id="info" hidden></pre>
 <div id="rail"><div id="bar"></div></div>
-<script type="module" src="tsuho.js?af9b7cf7"></script>
+<script type="module" src="tsuho.js?a3c58049"></script>
 </html>
