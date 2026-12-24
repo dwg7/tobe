@@ -60,12 +60,13 @@ function byRail(ask, book, rails) {
     const close = other ? list.filter((s) => gap(s.at, other.at) < 60 && gap(s.at, other.at) > 1) : []; if (close.length === 1) return close[0];
     const city = book.find(text, (p) => p.ja.endsWith('市')).place, home = city && list.filter((s) => gap(s.at, city.at) < 15); return home?.length === 1 ? home[0] : undefined;
   };
+  const known = () => ['from', 'to'].every((k) => book.find(ask[k]).place); // 線路をやめても、地名として飛べるか
   const found = {}; for (const k of ['from', 'to']) if (ask[k]) found[k] = look(ask[k]);
   const only = (k) => (found[k]?.list.length === 1 ? found[k].list[0] : undefined), ends = {};
   for (const [k, o] of [['from', 'to'], ['to', 'from']]) {
     const f = found[k]; if (!f) continue;
     ends[k] = settle(ask[k], f.list, only(o)); if (ends[k]) continue;
-    wrong.push(f.list.length ? { why: 'many', what: ask[k], role: k, list: f.list } : f.place ? { why: 'nostation', what: ask[k], role: k, by } : f.r.many ? { why: 'many', what: ask[k], role: k, list: f.r.many } : { why: 'unknown', what: ask[k], role: k, list: f.r.like ?? [] });
+    wrong.push(f.list.length ? { why: 'many', what: ask[k], role: k, list: f.list } : f.place ? { why: 'nostation', what: ask[k], role: k, by, air: known() } : f.r.many ? { why: 'many', what: ask[k], role: k, list: f.r.many } : { why: 'unknown', what: ask[k], role: k, list: f.r.like ?? [] });
   }
   const { from, to } = ends; if (from && to && gap(from.at, to.at) < 0.5) wrong.push({ why: 'nowhere', what: ask.from });
   if (wrong.length || !from || !to) return { wrong };
@@ -78,7 +79,7 @@ function byRail(ask, book, rails) {
     if (!at) { skipped.push(name); continue; }
     if (at.nodes) stops.push(at); sights.push({ ...at, act });
   }
-  const r = rails.route(from, to, stops, by); if (!r) return { wrong: [{ why: 'norail', a: from, b: to, by }] };
+  const r = rails.route(from, to, stops, by); if (!r) return { wrong: [{ why: 'norail', a: from, b: to, by, air: known() }] };
   const way = tracked(r.line, sights.filter((s, i) => !same(s, from) && !same(s, to) && sights.findIndex((x) => same(x, s)) === i)), seconds = lasting(ask)(way.km);
   skipped.push(...way.astray.map((p) => p.name));
   // 間が空くと、高く上がって線路が見えなくなる。空いた所には、沿線の町を足す。
@@ -153,6 +154,7 @@ export function fixes(wrong, lang, ask) {
   const [w] = wrong, ja = lang === 'ja', to = (label, change) => ({ label, href: write({ ...ask, ...change }, lang) });
   if (w.why === 'cut' && ask.from && ask.to) return [to(ja ? 'このまま飛ぶ' : 'Fly anyway', {})];
   if (w.why === 'way?' && /線$|line$/i.test(w.what) && ask.from && ask.to) return [to(ja ? 'JRで飛ぶ' : 'Fly by JR', { along: 'jr' }), to(ja ? '鉄道で飛ぶ' : 'Fly by train', { along: 'train' })];
+  if (w.air === false) return [];
   if (['apart', 'inland', 'norail', 'nostation', 'way?'].includes(w.why) && ask.from && ask.to) return [to(ja ? 'まっすぐ飛ぶ' : 'Fly directly', { along: 'straight' })];
   if (w.why === 'fast' && w.need <= 180) return [to(ja ? `${w.need}秒で飛ぶ` : `Fly in ${w.need} seconds`, { seconds: w.need })];
   if (w.why === 'fast' && w.bare) return [to(ja ? '見どころを任せて飛ぶ' : 'Let the page choose the sights', { see: [] })];

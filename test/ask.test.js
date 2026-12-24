@@ -51,7 +51,7 @@ test('列島の縦断でも、間が空かないように見どころを選ぶ',
 const KM = (a, b) => Math.hypot((a[0] - b[0]) * 111.3 * Math.cos((a[1] * Math.PI) / 180), (a[1] - b[1]) * 111.1), off = (p, at) => Math.min(...p.track.map((q) => KM(q, at)));
 test('合格の一本: 札幌から白老までJRで行きます', async () => {
   const { plan: p } = await plan('#札幌から白老までJRで行きます'); assert.equal(p.rail, 'jr'); assert.equal(p.sights[0].name.ja + p.sights.at(-1).name.ja, '札幌白老'); assert.ok(p.km > 85 && p.km < 100, p.km);
-  for (const at of [[141.6741, 42.8280], [141.5970, 42.6397]]) assert.ok(off(p, at) < 1.5, at); // 千歳駅、苫小牧駅のあたり
+  for (const at of [[141.6520, 42.8283], [141.5970, 42.6397]]) assert.ok(off(p, at) < 1.5, at); // 千歳駅、苫小牧駅のあたり
   for (const q of ['#札幌から/白老まで/JRで/飛べ', '#札幌駅から/白老駅まで/JRで/飛べ', '#札幌市から/白老町まで/JRで/飛べ', '#from-Sapporo/to-Shiraoi/by-JR/fly', '#from-Sapporo-Station/to-Shiraoi/by-JR/fly']) assert.deepEqual((await plan(q)).plan?.track, p.track, q);
 });
 test('線路の頼みは、行き来しても変わらず、切れたら止まる', async () => {
