@@ -24,10 +24,10 @@ export async function trip(_, __, named) {
   if (news === undefined) return stop(say.none, say.again);
   const list = news ? visits(news.rows) : []; if (list.length < 5) return stop(say.odd, say.later);
   named(say.title(news.date)); $('when').textContent = say.when(news.date); document.body.classList.add('news');
-  const flight = course(list), chart = timing(news.news), g = $('chart').getContext('2d'), m = $('mark').getContext('2d');
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, flight = course(list, { wind: !calm }), chart = timing(news.news), g = $('chart').getContext('2d'), m = $('mark').getContext('2d');
   const grid = [...Array.from({ length: 19 }, (_, i) => [[60 + 10 * i, -20], [60 + 10 * i, 80]]), ...Array.from({ length: 11 }, (_, i) => [[60, -20 + 10 * i], [240, -20 + 10 * i]])];
   const shape = (type, coordinates) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type, coordinates } } });
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, a = $('air').getContext('2d'), speaker = voice(), button = $('voice');
+  const a = $('air').getContext('2d'), speaker = voice(), button = $('voice');
   const said = list.map((r) => ({ ...reading(r), row: { ...r, temp: degrees(r) } })), told = chart.words.map((w) => sentence(w.text));
   let cues = [], name = null, faded = -1, clean = true, flat = false, floor = () => 0, playing = false, rate = 1, air = 5, was = null, last = 0, sky = null, k = { wind: 0, force: 0, sky: 0, temp: 0 }, stage = '';
 
@@ -38,7 +38,7 @@ export async function trip(_, __, named) {
   const label = () => { button.setAttribute('aria-pressed', speaker.on); button.querySelector('span').textContent = `読み上げ ${speaker.on ? 'オン' : 'オフ'}`; };
   button.onclick = (e) => {
     e.stopPropagation(); if (!speaker.on && !speaker.able()) { button.querySelector('span').textContent = 'この端末には日本語の声がありません'; return; }
-    speaker.set(!speaker.on); label(); if (!speaker.on) return;
+    quiet.clear(); speaker.set(!speaker.on); label(); if (!speaker.on) return;
     const l = was === null ? null : lineAt(was); speaker.done.delete(l?.key); // いまの行から読む。押したその場で声を出さないと、iPhone は以後も声を出さない
     if (l && playing) speaker.say(l.key, l.text, l.need); else speaker.say('hello', '読み上げます。', 1.2);
   };
@@ -49,12 +49,14 @@ export async function trip(_, __, named) {
     const i = cues.findIndex((c) => t >= c.from && t <= c.to); if (i >= 0) return { key: `s${i}`, i, ...said[i], from: cues[i].from, to: cues[i].to };
     const s = t - flight.seconds, j = chart.words.findIndex((w) => s >= w.from && s <= w.to); return j < 0 ? null : { key: `w${j}`, ...told[j], from: chart.words[j].from + flight.seconds, to: chart.words[j].to + flight.seconds };
   }
+  const quiet = new Set(); // 声の出なかった行
   /** その行をどこまで読んだか(0から1)。声があれば声に、なければ時刻に合わせる。声が終わるまで、時計をゆっくりにする。 */
   function follow(t, line, dt) {
     let part = line ? Math.min(1, (t - line.from) / ((line.to - line.from) * QUIET)) : 0, aim = 1;
     if (line && speaker.on) {
       if (playing && speaker.at(line.key) === null) speaker.say(line.key, line.text, line.need);
-      const v = speaker.at(line.key); if (v) { part = v.part; if (v.left) aim = Math.min(1, Math.max(SLOWEST, (line.to - FADE - t) / (v.left + 0.2))); }
+      const v = speaker.at(line.key); if (v?.part === null && !quiet.has(line.key) && quiet.add(line.key).size > 1) { speaker.set(false); label(); button.querySelector('span').textContent = 'この端末では声が出ません'; } // 二行続けて出なければ、切って知らせる
+      if (v) { part = v.part ?? part; if (v.left) aim = Math.min(1, Math.max(SLOWEST, (line.to - FADE - t) / (v.left + 0.2))); }
     }
     rate += (aim - rate) * (1 - Math.exp(-dt / 0.3)); return part;
   }

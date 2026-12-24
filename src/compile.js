@@ -5,6 +5,7 @@ import { rounding } from './round.js';
 
 const ROUGH = 4; // 線をならす強さの上限 km
 const EARLY = 1.6;  // 見どころを離れる前から、行く先へ目を戻し始める秒数
+const EASY = 0.6;   // 決めてある向きには、着く何秒前に向き終えるか
 const SPIN = 62;    // 向きを変える速さの上限(度/秒)
 const DEG = Math.PI / 180, STEP = 0.5, DT = 0.05;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
@@ -48,9 +49,12 @@ export function compile(flight, line, ground, { tilt = 0 } = {}) {
   const alt = eye.map((_, i) => top[i][0] + heights[i] * 1000);
 
   const spans = stops.map((_, k) => [beat.when(lows[k].u0), beat.when(lows[k].u1)]);
+  // 向き(face)を決めてある見どころがあれば、その間は、道の曲がりによらず、近い方へゆっくり向き直る。
+  const faces = stops.map((s, k) => ({ b: s.face, t0: spans[k][0], t1: spans[k][1] })).filter((f) => f.b !== undefined); faces.forEach((f, i) => { if (i) f.b = faces[i - 1].b + turn(f.b - faces[i - 1].b); });
+  const facing = (t) => { const i = faces.findIndex((f) => t < f.t0); if (i < 0) return faces.at(-1).b; if (!i) return faces[0].b; const [a, b] = [faces[i - 1], faces[i]]; return a.b + (b.b - a.b) * smooth((t - a.t1) / Math.max(0.1, b.t0 - EASY - a.t1)); };
   // 目の向き: 線の先。見どころの近くでは、見どころへ寄せる。
   const gaze = eye.map((q, i) => {
-    const h = heights[i], a = way.at(run[i][0] + 2 + 4 * h, Math.min(ROUGH, 1.5 * h)), ahead = Math.atan2(a[0] - q[0], a[1] - q[1]) / DEG + flight.lean;
+    const h = heights[i], a = way.at(run[i][0] + 2 + 4 * h, Math.min(ROUGH, 1.5 * h)), ahead = faces.length ? facing(T[i]) : Math.atan2(a[0] - q[0], a[1] - q[1]) / DEG + flight.lean;
     let bearing = ahead, pitch = flight.pitch;
     stops.forEach((s, k) => {
       if (!s.look && !s.kind) return;

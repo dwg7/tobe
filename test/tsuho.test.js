@@ -1,6 +1,6 @@
 // test/tsuho/1223.txt は、2026-12-23 正午の原稿(船舶の報告と海域の段落を一部省いた)。fronts.txt は 12-20 の漁業気象からの抜粋。出典: 気象庁。
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { parse } from '../src/tsuho/bulletin.js'; import { visits, course } from '../src/tsuho/course.js'; import { timing, swirl, seasIn } from '../src/tsuho/chart.js'; import { reading, degrees } from '../src/tsuho/speech.js'; import { eye, leeward } from '../src/tsuho/air.js'; import { compile } from '../src/compile.js'; import { drawable } from '../src/tsuho/symbol.js';
+import { parse } from '../src/tsuho/bulletin.js'; import { visits, course } from '../src/tsuho/course.js'; import { timing, swirl, seasIn } from '../src/tsuho/chart.js'; import { reading, degrees } from '../src/tsuho/speech.js'; import { choose } from '../src/tsuho/voice.js'; import { eye, leeward } from '../src/tsuho/air.js'; import { compile } from '../src/compile.js'; import { drawable } from '../src/tsuho/symbol.js';
 import station from '../src/tsuho/station.json' with { type: 'json' };
 const open = (f) => readFileSync(new URL(`tsuho/${f}`, import.meta.url), 'utf8'), text = open('1223.txt'), made = parse(text), bare = (s) => s.replace(/\s/g, '');
 const list = visits(made.rows), flight = course(list), m = compile(flight, flight.line, () => 0), chart = timing(made.news);
@@ -21,6 +21,18 @@ test('どの地点にも低く近づき、急に回らず、言葉が重なら�
   const P = m.poses; let turn = 0; for (let i = 20; i < P.length; i++) turn = Math.max(turn, Math.abs(P[i].bearing - P[i - 20].bearing)); assert.ok(turn < 60, `${turn}`);
   m.cues.forEach((c, i) => { const at = list[i].at; let near = 99; for (let k = Math.round(c.from / m.step); k <= c.to / m.step; k++) near = Math.min(near, Math.hypot((P[k].lng - at[0]) * 111 * Math.cos((at[1] * Math.PI) / 180), (P[k].lat - at[1]) * 111)); assert.ok(near < 12, `${list[i].name} ${near}`); if (i) assert.ok(c.from - m.cues[i - 1].to > 2.3, list[i].name); });
 });
+test('風になる: 各地点を、風下へ、風力に応じた速さで通り抜け、間でも急に回らない', () => {
+  const P = m.poses, speed = []; m.cues.forEach((c, i) => {
+    const w = list[i].wind; if (!w) return; const [a, b] = [Math.ceil(c.from / m.step), Math.floor(c.to / m.step)], off = (d) => Math.abs(((((d - w.from - 180) % 360) + 540) % 360) - 180), k = Math.cos((P[a].lat * Math.PI) / 180);
+    for (let j = a; j <= b; j++) assert.ok(off(P[j].bearing) < 15, `${list[i].name} 目の向き ${off(P[j].bearing)}`);
+    assert.ok(off((Math.atan2((P[b].lng - P[a].lng) * k, P[b].lat - P[a].lat) * 180) / Math.PI) < 5, `${list[i].name} 進む向き`); speed.push([w.force, (Math.hypot((P[b].lng - P[a].lng) * k, P[b].lat - P[a].lat) * 111) / (c.to - c.from)]);
+  });
+  const mean = (f) => { const v = speed.filter((s) => s[0] === f).map((s) => s[1]); return v.reduce((x, y) => x + y, 0) / v.length; }; assert.ok(mean(1) < mean(2) && mean(2) < mean(3) && mean(3) < mean(4) && mean(4) < mean(6)); assert.ok(mean(6) > 2.3 * mean(1));
+});
+test('風が逆向きの地点が続いても、風のない地点があっても、急に回らない。動きを減らす設定では、静かに寄る', () => {
+  const turning = (rows, o) => { const f = course(rows, o), P = compile(f, f.line, () => 0).poses; let most = 0; for (let i = 20; i < P.length; i++) most = Math.max(most, Math.abs(P[i].bearing - P[i - 20].bearing)); assert.ok(P.every((p) => Number.isFinite(p.lng + p.lat + p.alt + p.bearing))); return most; };
+  assert.ok(turning(list.map((r, i) => ({ ...r, wind: { from: i % 2 ? 45 : 225, force: 8 } }))) < 60); assert.ok(turning(list.map((r, i) => ({ ...r, wind: i % 3 ? null : { from: (i * 157) % 360, force: 1 + (i % 9) } }))) < 60); assert.ok(turning(list, { wind: false }) < 60);
+});
 test('漁業気象: 言葉を変えず、読める長さだけ出し、低気圧と高気圧と前線と等圧線を全部描く', () => {
   assert.ok(chart.words.length >= 4); for (const w of chart.words) { assert.ok(bare(text).includes(w.text)); assert.ok(w.to - w.from >= [...w.text].length / 9 - 1e-9); } chart.words.forEach((w, i) => i && assert.ok(w.from > chart.words[i - 1].to));
   const all = chart.marks.map((x) => x.item); assert.equal(all.flatMap((x) => x.systems).length, 9); assert.equal(all.flatMap((x) => x.fronts).length, 2); assert.equal(all.filter((x) => x.isobar).length, 1); assert.ok(chart.seconds < 75);
@@ -40,4 +52,7 @@ test('低気圧は左回りに吹き込み、高気圧は右回りに吹き出�
   assert.ok(low[0] < 0 && low[1] < 0); assert.ok(high[0] > 0 && high[1] > 0);
   const [a] = parse(open('fronts.txt')).news; assert.deepEqual(a.systems.map((s) => s.move), [{ to: 45, kmh: 20 }, { to: 67.5, kmh: 45 }]);
   assert.deepEqual(seasIn('日本海では'), ['日本海北部', '日本海中部', '日本海西部']); assert.deepEqual(seasIn('日本海西部では'), ['日本海西部']);
+});
+test('声は、遊びの声を避けて、日本語の落ち着いた声を選ぶ', () => {
+  const v = (name, lang = 'ja-JP') => ({ name, lang, localService: true }); assert.equal(choose([v('Samantha', 'en-US'), v('Eddy (Japanese (Japan))'), v('Kyoko')]).name, 'Kyoko'); assert.equal(choose([v('Kyoko'), v('O-ren (Enhanced)', 'ja_JP')]).name, 'O-ren (Enhanced)'); assert.equal(choose([v('Samantha', 'en-US')]), undefined);
 });
