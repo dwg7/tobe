@@ -1,4 +1,4 @@
-// 軌道: 意図と海岸線と地面から、michiyuki の台本(eye の列)を作る。画面も通信も知らない。
+// 軌道: 意図と海岸線と地面から、michiyuki の台本(視点の列、poses)を作る。画面も通信も知らない。
 import { plane, resample, soften, detour, scales, nearest } from './line.js';
 import { pace } from './pace.js';
 import { rounding } from './round.js';
@@ -73,7 +73,7 @@ export function compile(flight, line, ground, { tilt = 0 } = {}) {
 
   const pose = (i) => { const [lng, lat] = map.out(eye[i]); return { lng, lat, alt: alt[i], bearing: look[i][0], pitch: clamp(look[i][1] - tilt, 0, 84) }; };
   const poses = T.map((_, i) => pose(i));
-  const shots = poses.slice(1).map((to, i) => ({ type: 'eye', easing: 'linear', duration_s: DT, ...(i ? {} : { from: poses[0] }), to }));
+  const shots = [{ type: 'poses', step_s: flight.seconds / n, eyes: poses.map((p) => [p.lng, p.lat, p.alt, p.bearing, p.pitch]) }];
   const cues = flight.sights.map((s) => { // 止まらない所の名前は、そこを過ぎる前後に出す
     const k = stops.indexOf(s); if (k >= 0) return { name: s.name, from: spans[k][0], to: spans[k][1] };
     const t = beat.when(nearest(p, map.in(s.at)) * STEP); return { name: s.name, from: t - 1, to: t + 0.6 };
