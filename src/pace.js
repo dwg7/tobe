@@ -10,17 +10,22 @@ function leap(h0, h1, d, rho) {
   return { cost: (rb - ra) / rho, at: (s) => ({ u: (w0 / r2) * (Math.cosh(ra) * Math.tanh(rho * s + ra) - Math.sinh(ra)), h: (w0 * Math.cosh(ra)) / Math.cosh(rho * s + ra) / WIDTH }) };
 }
 
-/** 低く保つ区間 [{ u0, u1, h, slow }] を順に結び、seconds 秒に収める。slow: その区間だけ何倍ゆっくりか。 */
+/**
+ * 低く保つ区間 [{ u0, u1, h, stay }] を順に結び、seconds 秒に収める。
+ * 見どころには stay 秒を先に渡し、残りの秒を、間の移動へ流れの速さが同じになるように分ける。
+ */
 export function pace(lows, seconds, { rho, ease = 1.5 }) {
   const parts = [];
   lows.forEach((l, i) => {
-    if (i) { const p = lows[i - 1], g = leap(p.h, l.h, l.u0 - p.u1, rho); parts.push({ cost: g.cost, at: (s) => { const q = g.at(s); return { u: p.u1 + q.u, h: q.h }; } }); }
-    const cost = ((rho * (l.u1 - l.u0)) / (l.h * WIDTH)) * (l.slow ?? 1);
-    if (cost > 0) parts.push({ cost, low: i, at: (s) => ({ u: l.u0 + ((l.u1 - l.u0) * s) / cost, h: l.h }) });
+    if (i) { const p = lows[i - 1], g = leap(p.h, l.h, Math.max(0.1, l.u0 - p.u1), rho); parts.push({ cost: g.cost, at: (f) => { const q = g.at(f * g.cost); return { u: p.u1 + q.u, h: q.h }; } }); }
+    if (l.stay) parts.push({ low: i, time: l.stay, at: (f) => ({ u: l.u0 + (l.u1 - l.u0) * f, h: l.h }) });
   });
-  const total = parts.reduce((a, p) => a + p.cost, 0), flow = total / (seconds - ease); // 出だしと終わりは、ease 秒かけて動き出し、止まる
-  const passed = (t) => { const e = ease; const up = (x) => (x < e ? (x * x) / (2 * e) : x - e / 2); return t < seconds / 2 ? up(t) : seconds - e - up(seconds - t); };
-  const at = (t) => { let s = passed(Math.min(seconds, Math.max(0, t))) * flow; for (const p of parts) { if (s <= p.cost || p === parts.at(-1)) return p.at(Math.min(s, p.cost)); s -= p.cost; } };
+  const stays = lows.reduce((a, l) => a + (l.stay ?? 0), 0), cost = parts.reduce((a, p) => a + (p.cost ?? 0), 0);
+  const flow = cost / (seconds - ease - stays);              // 出だしと終わりは、ease 秒かけて動き出し、止まる
+  if (!(flow > 0)) throw new Error('stay');
+  for (const p of parts) p.time ??= p.cost / flow;
+  const passed = (t) => { const up = (x) => (x < ease ? (x * x) / (2 * ease) : x - ease / 2); return t < seconds / 2 ? up(t) : seconds - ease - up(seconds - t); };
+  const at = (t) => { let s = passed(Math.min(seconds, Math.max(0, t))); for (const p of parts) { if (s <= p.time || p === parts.at(-1)) return p.at(Math.min(1, s / p.time)); s -= p.time; } };
   const when = (u) => { let a = 0, b = seconds; for (let i = 0; i < 40; i++) { const m = (a + b) / 2; if (at(m).u < u) a = m; else b = m; } return a; };
   return { at, when, flow };
 }

@@ -5,6 +5,7 @@ import flight from './flight.js';
 import { compile } from './compile.js';
 import { around, survey } from './ground.js';
 import { larder, inTime } from './tiles.js';
+import { lens } from './lens.js';
 import { notes } from './note.js';
 import { pick, words } from './words.js';
 
@@ -36,10 +37,7 @@ maplibregl.setWorkerUrl(new URL('maplibre-gl-worker.mjs', location.href).href);
 const sea = (i) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: coast.sea[i] } }, maxzoom: 12, tolerance: 0.6 });
 // 写真は3段。far: いつも下にある粗い写真。photo: ふつうの写真。close: 低く飛ぶ見どころだけで足す、細かい写真。
 const photo = (minzoom, maxzoom, tileSize) => ({ type: 'raster', tiles: ['tobe://photo/{z}/{x}/{y}'], tileSize, minzoom, maxzoom });
-// 画角。縦長の画面では、左右が狭くなって海しか映らない所が出るので、左右が26度を下回らないように広げる。
-// michiyuki は縦の画角を36.87度と決めているので、縮尺をずらして、カメラの場所を同じに保つ。
-const NARROW = 36.87, half = (deg) => Math.tan((deg * Math.PI) / 360);
-const FOV = Math.min(56, Math.max(NARROW, (Math.atan(half(26) * (innerHeight / innerWidth)) * 360) / Math.PI)), SHIFT = Math.log2(half(NARROW) / half(FOV));
+const { fov: FOV, shift: SHIFT, tilt } = lens(innerWidth, innerHeight);
 const LOW = 14 + SHIFT;                                             // 地図の縮尺がこれより大きい間が、低く飛ぶ見どころ
 const style = {
   version: 8,
@@ -98,7 +96,7 @@ async function start() {
   if (missing.length) return stop(say.ground, say.again);
 
   // 2. 軌道にして、飛ぶ前に検査する。
-  const made = compile(flight, coast.line, ground, { tilt: (FOV - NARROW) / 4 }), viewport = { width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight };
+  const made = compile(flight, coast.line, ground, { tilt }), viewport = { width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight };
   const tour = compileTour(made.script, { viewport, world: { ground } });
   mark('compiled');
   const room = made.eyes.map((e, i) => made.alt[i] - (ground(...e) ?? Infinity)), low = Math.min(...room);

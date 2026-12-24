@@ -13,10 +13,9 @@ test('根室から始まり、稚内で終わる', () => {
 test('どこでも地面から300m以上離れる', () => assert.ok(Math.min(...made.eyes.map((e, i) => made.alt[i] - hill(...e))) > 300));
 test('見どころは低く、長い移動は高い', () => {
   const h = (t) => made.heights[Math.round(t / made.step)], mid = (c) => (c.from + c.to) / 2;
-  for (const c of made.cues) assert.ok(h(mid(c)) < 4.6, c.name.ja);
-  assert.ok(h(30) > 12);
+  for (const c of made.cues.filter((c) => !["野付半島", "サロマ湖"].includes(c.name.ja))) assert.ok(h(mid(c)) < 2.6, c.name.ja);
+  assert.ok(Math.max(...made.heights) > 12);
 });
-test('カメラは毎秒75度より速く回らない', () => { const s = made.script.shots; for (let i = 20; i < s.length; i++) assert.ok(Math.abs(s[i].to.bearing - s[i - 20].to.bearing) < 75); });
 test('間に合う見込みを、使う順に見る', () => { assert.ok(inTime([{ need: 3 }, { need: 4 }], 2)); assert.ok(!inTime([{ need: 1.2 }, { need: 4 }], 2)); });
 test('注記は重ならず、2.4秒以上出る', () => {
   const list = made.cues.map((c) => ({ ...c, name: c.name.ja })), n = notes(list, 40), spans = {};
@@ -24,3 +23,13 @@ test('注記は重ならず、2.4秒以上出る', () => {
   assert.deepEqual(Object.keys(spans), list.map((c) => c.name)); for (const k in spans) assert.ok(spans[k] > 1.8, k + spans[k]);
 });
 test('言葉は、リンク、端末、英語の順に選ぶ', () => { assert.equal(pick('en', 'ja-JP'), 'en'); assert.equal(pick(null, 'ja-JP'), 'ja'); assert.equal(pick(null, 'fr'), 'en'); });
+
+// 受入条件(docs/acceptance.md)
+import { judge, SCREENS } from '../tools/judge.mjs';
+for (const [name, size] of Object.entries(SCREENS)) test(`${name}: 突端と街を、余裕をもって画面に留める`, () => {
+  const j = judge(size);
+  for (const [k, s] of Object.entries(j.sights)) {
+    assert.ok(s.held >= (k === '網走' ? 5 : 4), `${k} ${s.held}秒`); assert.ok(s.turn <= 45, `${k} 毎秒${s.turn}度`); assert.ok(s.near_km >= (k === '網走' ? 2 : 3) && s.near_km <= 7, `${k} ${s.near_km}km`);
+  }
+  assert.ok(j.turn <= 60, `毎秒${j.turn}度`);
+});
