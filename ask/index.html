@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d2f52">
+<title>tobe の頼み方 / How to ask tobe</title>
+<link rel="alternate" type="text/plain" href="ja.txt" hreflang="ja"><link rel="alternate" type="text/plain" href="en.txt" hreflang="en">
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#0d2f52;color:#fff;font:16px/1.8 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;padding:max(24px,env(safe-area-inset-top)) 20px calc(40px + env(safe-area-inset-bottom));-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:auto}[hidden]{display:none!important}
+h1{font-size:24px;line-height:1.5;text-wrap:balance}
+h2{font-size:17px;margin-top:36px}
+p,ul{margin-top:10px}ul{padding-left:1.2em}
+a{color:#a9d4f5}
+nav{text-align:right;font-size:14px}
+button{font:inherit;font-weight:600;border:0;border-radius:28px;background:#fff;color:#0d2f52;padding:14px 26px;margin-top:18px;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid #a9d4f5;outline-offset:3px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 ui-monospace,"Hiragino Sans",monospace;background:#0a2340;padding:16px;margin-top:18px}
+</style>
+<main id="ja">
+<nav><a href="?lang=en" hreflang="en">English</a></nav>
+<h1>一言頼むと、日本の空を飛ぶリンクになる</h1>
+<p>下の説明を、いつもの生成AIに貼り、続けて頼みを書いてください。返ってきたリンクを開くと、飛行が始まります。</p>
+<button data-copy="ja">説明をコピー</button>
+<h2>頼みの例</h2>
+<ul><li>根室から稚内まで、海岸線を40秒で低く飛べ</li><li>徳島から高知まで、室戸岬を見ながら海岸を飛んで</li><li>佐渡島を一周して</li></ul>
+<h2>生成AIに渡す説明</h2>
+<pre data-text="ja">あなたは tobe のリンクを書く係です。tobe は、日本の地図の上を飛んで見せるページです。
+私の頼みを、次の形のリンク一つに直してください。答えは、リンク一行だけにしてください。
+
+https://dwg7.unopengis.org/tobe/?from=Nemuro&amp;to=Wakkanai&amp;along=coast&amp;sec=40&amp;see=Cape+Shiretoko,Abashiri,Cape+Soya&amp;lang=ja&amp;end
+
+from  出発。to  到着。どちらも必ず書く。
+along  coast は海岸に沿う（両方が海の近くで、同じ島にあるときだけ）。straight はまっすぐ。
+sec  秒数。15から180。頼みになければ40。
+see  途中の見どころ。順に0から5つ、コンマで区切る。頼みになければ、有名な所を2つか3つ選ぶ。よく見せたい所には :orbit を付ける（例 Abashiri:orbit）。
+style  low（低く）か high（高く）。頼みになければ書かない。
+lang  ja か en。頼みの言葉に合わせる。
+end  最後に必ず付ける。
+
+地名の書き方
+- ローマ字か英語で、空白は + にする（Mt.+Fuji、Lake+Biwa、Sado+Island、Osaka）。
+- 使えるのは、日本の市町村、岬、島、湖、山、半島の名前。城、駅、橋、公園、海岸の愛称は使えないので、その市町村の名前にする。
+- 同じ名前がほかにもある所は、県の名前を足す（Fuchu+Hiroshima）。
+- 島を一周するときは、from と to に同じ島を書き、along=coast にする。
+- 座標、高さ、角度は書かない。ここにない項目を足さない。
+
+私の頼み:</pre>
+</main>
+<main id="en" lang="en">
+<nav><a href="?lang=ja" hreflang="ja">日本語</a></nav>
+<h1>Ask in a sentence, get a link that flies over Japan</h1>
+<p>Paste the instructions below into the AI assistant you use, then add your request. Open the link it returns and the flight begins.</p>
+<button data-copy="en">Copy the instructions</button>
+<h2>Things to ask</h2>
+<ul><li>Fly low along the coast from Nemuro to Wakkanai in 40 seconds</li><li>Take me from Tokushima to Kochi along the sea, past Cape Muroto</li><li>Circle Sado Island</li></ul>
+<h2>Instructions for the AI</h2>
+<pre data-text="en">You write links for tobe, a page that flies over a map of Japan.
+Turn my request into one link of the form below. Reply with the link only, on one line.
+
+https://dwg7.unopengis.org/tobe/?from=Nemuro&amp;to=Wakkanai&amp;along=coast&amp;sec=40&amp;see=Cape+Shiretoko,Abashiri,Cape+Soya&amp;lang=en&amp;end
+
+from  where the flight starts. to  where it ends. Both are required.
+along  coast follows the coastline (only when both places are near the sea on the same island). straight goes directly.
+sec  length in seconds, 15 to 180. Use 40 if I do not say.
+see  sights on the way, in order: 0 to 5, separated by commas. If I name none, pick two or three famous ones. Add :orbit to a place that deserves a closer look (for example Abashiri:orbit).
+style  low or high. Leave it out if I do not say.
+lang  ja or en, matching the language of my request.
+end  always the last item.
+
+Writing place names
+- Use English letters, with + for spaces (Mt.+Fuji, Lake+Biwa, Sado+Island, Osaka).
+- Use only names of cities, towns, villages, capes, islands, lakes, mountains and peninsulas in Japan. Castles, stations, bridges, parks and nicknames of beaches do not work: use the city or town they are in.
+- If other places share the name, add the prefecture (Fuchu+Hiroshima).
+- To circle an island, put the same island in from and to, with along=coast.
+- Do not write coordinates, heights or angles, and do not add other items.
+
+My request:</pre>
+</main>
+<script>
+const asked = new URLSearchParams(location.search).get('lang'), lang = ['ja', 'en'].includes(asked) ? asked : /^ja/.test(navigator.language) ? 'ja' : 'en';
+for (const l of ['ja', 'en']) document.getElementById(l).hidden = l !== lang;
+document.documentElement.lang = lang;
+for (const b of document.querySelectorAll('[data-copy]')) b.onclick = async () => {
+  const pre = document.querySelector(`[data-text=${b.dataset.copy}]`), label = b.textContent;
+  try { await navigator.clipboard.writeText(pre.textContent + '\n'); b.textContent = lang === 'ja' ? 'コピーしました' : 'Copied'; }
+  catch { getSelection().selectAllChildren(pre); b.textContent = lang === 'ja' ? '下の文を選びました。コピーしてください' : 'Selected below. Please copy it'; }
+  setTimeout(() => { b.textContent = label; }, 2500);
+};
+</script>
+</html>
