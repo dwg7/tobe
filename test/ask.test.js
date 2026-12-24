@@ -75,3 +75,7 @@ test('鉄道の旅は、着く駅の手前で、駅を見て終わる', async ()
   const { plan: p } = await plan('#札幌から白老までJRで行きます'), f = direct(p), [a, b] = [f.line.at(-1), p.sights.at(-1).at], km = Math.hypot((a[0] - b[0]) * 82, (a[1] - b[1]) * 111);
   assert.ok(km > 2.5 && km < 4.5, km); assert.deepEqual(f.sights.at(-1).look, b);
 });
+test('頼み方のページの例は、ぜんぶ飛べる', async () => {
+  const links = [...readFileSync(new URL('../src/ask.html', import.meta.url), 'utf8').matchAll(/href="\.\.\/(#[^"]+)" target="_blank"/g)].map((m) => m[1]); assert.ok(links.length >= 8);
+  for (const q of links) { const r = await plan(q); assert.ok(r.plan, q); assert.equal(await short(r.plan, () => null), null, q); }
+});
