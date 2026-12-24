@@ -15,7 +15,7 @@ import { pick, words } from './words.js';
 /** 舞台: 旅(trip)を一つ受け取り、検査し、待ち、飛ばす。
  * trip(location, 言語, 題を出す関数) の返り値は { plan, sea, left } か { stop }。ほかに、あれば使うもの:
  * flight 飛び方(なければ direct.js が決める)、sources と layers 写真の上に重ねる層、set(軌道) 軌道が決まったとき、show(時刻, 地図) 言葉と絵を自分で出す、
- * sheets(縮尺のずれ) 写真の重ね方、relief 標高の細かさ(タイルの大きさ。大きいほど粗い)、
+ * sheets(縮尺のずれ) 写真の重ね方、relief 標高のいちばん細かい縮尺、lod 遠くをどれだけ粗くするか(MapLibre の calculateTileZoom)、
  * after: { seconds, view(秒, 初めの視点, 幅, 高さ), cover(秒) } 飛び終えた後に続ける、地図の視点。cover は写真が隠れる濃さ。 */
 export async function stage(journey) {
 const $ = (id) => document.getElementById(id), now = () => performance.now(), opened = now();
@@ -34,7 +34,7 @@ const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
 
 const store = larder({
-  photo: { url: books.photo.url }, north: { url: books.north.url },
+  photo: { url: books.photo.url }, wide: { url: books.wide.url }, north: { url: books.north.url },
   dem: { url: (z, x, y) => `https://stars.optgeo.org/mapterhorn-japan-bridge/${z}/${x}/${y}`, none: 'rgb(128,0,0)' },
 }, { cache: options.has('fresh') ? 'reload' : 'default' }); // ?fresh: 端末に残ったタイルを使わずに測る
 // 写真は現像してから渡す。
@@ -57,7 +57,7 @@ const style = {
   sources: {
     ...(plan.track ? { track: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: plan.track } }, tolerance: 0.2 } } : {}),
     ...Object.fromEntries(prints.map(({ id, kind, minzoom, maxzoom, tileSize }) => [id, { type: 'raster', tiles: [`tobe://${kind}/{z}/{x}/{y}`], minzoom, maxzoom, tileSize }])),
-    dem: { type: 'raster-dem', tiles: ['tobe://dem/{z}/{x}/{y}'], tileSize: trip.relief ?? 512, encoding: 'terrarium', minzoom: 5, maxzoom: 10 },
+    dem: { type: 'raster-dem', tiles: ['tobe://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 5, maxzoom: trip.relief ?? 10 },
     ...Object.fromEntries(seas.map((_, i) => [`sea${i}`, sea(i)])), ...trip.sources,
   },
   layers: [
@@ -71,6 +71,8 @@ const style = {
   sky: { 'sky-color': '#5a94cb', 'horizon-color': '#dfeaf0', 'fog-color': '#a9c6da', 'sky-horizon-blend': 0.75, 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.5 },
 };
 
+/** 旅が決めた写真の細かさ(lod)を、地図の部品の形にする。 */
+const coarser = (map) => (zoom, flat, up, center) => trip.lod(zoom, flat, up, center, map.getCenterElevation() / (40075017 * Math.cos((map.getCenter().lat * Math.PI) / 180)));
 /** 軌道のどこで、どのタイルが要るか。地図の部品に、その時の視点で聞く。 */
 function needs(map, tour, height, viewAt) {
   const first = new Map(), d = tour.duration, from = viewAt(0);
@@ -79,7 +81,7 @@ function needs(map, tour, height, viewAt) {
     map.jumpTo(viewAt(t));
     for (const sheet of [{ id: 'dem' }, ...prints]) {
       const { id, kind = id, from: low = 0 } = sheet, s = style.sources[id]; if (map.getZoom() < low - 0.05 || !seen(sheet, height(t))) continue;
-      for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain }))
+      for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain, ...(trip.lod && s.type === 'raster' ? { calculateTileZoom: coarser(map) } : {}) }))
         for (const k of id === 'dem' ? [`${c.z}/${c.x}/${c.y}`] : books[kind].parts(c.z, c.x, c.y)) if (!first.has(`${kind}/${k}`)) first.set(`${kind}/${k}`, t);
     }
   }
@@ -124,6 +126,7 @@ async function start() {
   window.tobe.map = map;
   map.on('error', (e) => { (log.errors ??= []).length < 20 && log.errors.push(String(e.error?.message ?? e.error)); });
   const [{ ground, missing }] = await Promise.all([survey(keys, (k) => store.get(`dem/${k}`), COARSE, flight.exaggeration), new Promise((r) => map.once('style.load', r))]);
+  if (trip.lod) for (const { id } of prints) map.getSource(id).calculateTileZoom = coarser(map);
   mark('ground');
   if (missing.length) return stop(say.ground, say.again);
 

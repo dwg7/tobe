@@ -12,6 +12,8 @@ const SAY = {
 };
 const LEAD = 1.3, TAIL = 0.9, FADE = 0.35;                  // 地点の言葉を、低くなる何秒前から、離れて何秒後まで出すか
 const LAND = '#2b5a80', PAPER = '#0d2f52', GRID = '#ffffff2e';
+/** 写真の細かさ。本当の遠さで決め、斜めに見る遠くほど粗くする。地図の部品は、目の高さを視点の中心から測る(中心は空中にある)ので、中心の高さ lift を足す。長さは、地図の幅を1とした値。 */
+const lod = (zoom, flat, up, center, lift) => { const high = up + lift, d = Math.hypot(flat, high); return zoom + Math.log2(center / d) - 0.5 * Math.log2(Math.min(8, d / high)); };
 const $ = (id) => document.getElementById(id);
 
 export async function trip(_, lang, named) {
@@ -34,7 +36,7 @@ export async function trip(_, lang, named) {
   }
   return {
     plan: { line: flight.line }, left: '', flight, sea: await seaAround(flight.line),
-    sheets: light, relief: 1024,
+    sheets: light, relief: 9, lod,
     sources: { land: shape('MultiPolygon', land), grid: shape('MultiLineString', grid) },
     layers: [{ id: 'paper', type: 'background', paint: { 'background-color': PAPER, 'background-opacity': 0 } }, { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': LAND, 'fill-opacity': 0, 'fill-antialias': false } }, { id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': GRID, 'line-width': 1, 'line-opacity': 0 } }],
     after: { seconds: chart.seconds, view: rise, cover },
