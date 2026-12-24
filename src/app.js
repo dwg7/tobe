@@ -138,7 +138,7 @@ async function start() {
 
   // 4. 飛ぶ。
   const note = notes(made.cues.map((c) => ({ ...c, name: c.name[lang] })), tour.duration); let handle = null, last = 0, caption = () => null;
-  news.then((n) => { if (!n) return; const list = choose(n, (t) => made.eyes[Math.min(made.eyes.length - 1, Math.round(t / made.step))], tour.duration); log.caption = list; if (!list.length) return; caption = captionAt(list); $('when').textContent = source(n); document.body.classList.add('news'); }).catch((e) => console.error(e));
+  news.then((n) => { if (!n) return; const list = choose(n, (t) => made.eyes[Math.min(made.eyes.length - 1, Math.round(t / made.step))], tour.duration, made.cues.map((c, i) => ({ at: plan.sights[i].at, from: c.from }))); log.caption = list; if (!list.length) return; caption = captionAt(list); $('when').textContent = source(n); document.body.classList.add('news'); }).catch((e) => console.error(e));
   const frame = (t) => {
     const n = note(t), el = $('note'); el.style.opacity = n ? n.seen : 0; if (n && el.textContent !== n.name) el.textContent = n.name;
     const line = caption(t); $('news').style.opacity = line ? line.seen : 0; if (line && $('said').textContent !== line.text) { $('said').textContent = line.text; $('said').className = line.text.includes(' ') ? 'row' : ''; }

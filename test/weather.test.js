@@ -13,6 +13,11 @@ test('日付と、地点の行と、段落の最初の文を読む', () => {
   assert.ok(made.says.every((s) => !s.text.startsWith('中心'))); assert.deepEqual(made.says.find((s) => s.text.includes('等圧線')).at, [[142, 57], [147, 49], [180, 36], [177, 33]]);
 });
 test('最初の一本: 根室で始まり、オホーツク海の文があり、稚内で終わる', () => { assert.ok(list[0].text.startsWith('根室 ')); assert.ok(list.at(-1).text.startsWith('稚内 ')); assert.ok(list.slice(1, -1).some((c) => c.text.includes('オホーツク海'))); assert.ok(list.every((c) => !c.text.includes('モンゴル'))); });
+test('道から遠い文は出さない。見どころの行は、見ている間に出る', () => {
+  const fly = (at, off = 0) => (t) => [at[0] + (t - 20) * 0.02 + off, at[1]], says = (at) => choose(made, fly(at), 40).map((c) => c.text).join();
+  assert.ok(!says([136.9, 35.2]).includes('オホーツク海')); assert.ok(!choose({ rows: [], says: [{ text: '朝鮮半島の北緯３８度、東経１２６度には、高気圧があります。', at: [[126, 38]] }] }, fly([133.5, 33.5]), 40).length);
+  const [c] = choose({ rows: [{ name: '室戸岬', text: '室戸岬 西 風力３' }], says: [] }, fly([134.17, 33.2]), 40, [{ at: [134.1766, 33.2435], from: 12 }]); assert.equal(c.from, 12);
+});
 test('原稿の言葉を変えない', () => { for (const c of list) assert.ok(bare(text).includes(bare(c.text)), c.text); });
 test('重ならず、読める長さだけ出る', () => { list.forEach((c, i) => { assert.ok(c.to - c.from >= Math.max(3.5, [...c.text].length / 9) - 1e-9); assert.ok(c.from >= 0 && c.to <= 40); if (i) assert.ok(c.from > list[i - 1].to); }); const at = captionAt(list); assert.deepEqual(at(5), at(5)); });
 test('取れない、読めない、古い原稿では、何も出さない', async () => {

@@ -57,7 +57,7 @@ for lng in range(120, 156, CELL):
         steps, rough = [], []
         for d in (0.3, 0.45, 0.65, 0.95, 1.5, 2.5):
             g = to(cell); g = g.difference(ground.buffer(d)) if ground is not None and not ground.is_empty else g
-            g = polys(g); fine = [back(p.simplify(0.05 + d / 12)) for p in g if p.area > 1]
+            g = polys(g); fine = [back(p.simplify(0.04 + d / 40)) for p in g if p.area > 1]
             steps.append([[rounded(r.coords, 4) for r in [p.exterior, *p.interiors] if len(r.coords) > 3] for p in fine])
             rough.append([[rounded(r.coords, 3) for r in [p.exterior, *p.interiors] if Polygon(to(r)).area > 4] for p in (back(p.simplify(1)) for p in g if p.area > 20)])
         name = f'{lng}_{lat}'
