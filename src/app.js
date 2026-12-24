@@ -90,14 +90,14 @@ const shift = (v) => ({ ...v, zoom: v.zoom + SHIFT }), view = (camera, h) => shi
 const staged = (map) => new Proxy(map, { get: (m, k) => (k === 'jumpTo' ? (v) => m.jumpTo(shift(v)) : typeof m[k] === 'function' ? m[k].bind(m) : m[k]) });
 
 /** 目の前の山が地平線にかかるなら、山の手前にもやを置かない。10km 先までの地面を、見ている向きに調べる。 */
-function open(map, ground) {
-  const { lng, lat } = map.getCenter(), eye = map.transform.getCameraLngLat(), alt = map.transform.getCameraAltitude(), k = Math.cos((lat * Math.PI) / 180), dx = (lng - eye.lng) * k, dy = lat - eye.lat, L = Math.hypot(dx, dy) || 1;
-  const rise = Math.max(...[3, 4.5, 6, 8, 10].map((d) => ((ground(eye.lng + ((dx / L) * d) / 111 / k, eye.lat + ((dy / L) * d) / 111) ?? 0) - alt) / (d * 1000)));
+function open({ lng, lat, alt, bearing }, ground) {
+  const b = (bearing * Math.PI) / 180, k = Math.cos((lat * Math.PI) / 180), at = (d) => ground(lng + (Math.sin(b) * d) / 111 / k, lat + (Math.cos(b) * d) / 111) ?? 0;
+  const rise = Math.max(...[3, 4.5, 6, 8, 10].map((d) => (at(d) - alt) / (d * 1000)));
   return 1 - 0.8 * Math.min(1, Math.max(0, (rise + 0.05) / 0.04));
 }
 /** 地図が描く地平線は、本当の地平線より少し手前で終わる。その縁を、もやで隠す。式は MapLibre の地平線と同じ。 */
-function veilHorizon(map, ground) {
-  $('haze').style.opacity = open(map, ground);
+function veilHorizon(map, pose, ground) {
+  $('haze').style.opacity = open(pose, ground);
   const h = map.getCanvas().clientHeight, up = ((90 - map.getPitch()) * Math.PI) / 180, half = Math.tan((map.getVerticalFieldOfView() * Math.PI) / 360);
   $('haze').style.transform = `translateY(${(h / 2) * (1 - Math.min(Math.tan(up) * 0.85, Math.tan(up - 0.0131)) / half)}px)`;
 }
@@ -150,7 +150,7 @@ async function start() {
     const n = note(t), el = $('note'); el.style.opacity = n ? n.seen : 0; if (n && el.textContent !== n.name) el.textContent = n.name;
     const line = caption(t); $('news').style.opacity = line ? line.seen : 0; if (line && $('said').textContent !== line.text) { $('said').textContent = line.text; $('said').className = line.text.includes(' ') ? 'row' : ''; }
     $('bar').style.transform = `scaleX(${t / tour.duration})`;
-    veilHorizon(map, ground);
+    veilHorizon(map, made.poses[Math.min(made.poses.length - 1, Math.round(t / made.step))], ground);
     const c = now(); if (last && log.frames.length < 20000) log.frames.push([+t.toFixed(2), +(c - last).toFixed(1)]); last = c;
   };
   const state = (s) => { document.body.dataset.state = s; $('go').setAttribute('aria-label', say[s] ?? ''); last = 0; };
@@ -168,6 +168,6 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && document.body.dataset.state === 'flying') press(); });
   window.tobe.show = (t) => { if (!handle || document.body.dataset.state === 'ended') fly(); state('paused'); handle.setRate(0); handle.seek(t); }; window.tobe.play = () => handle.setRate(1);
   mark('fly');
-  if (calm || document.hidden || options.has('wait')) { map.jumpTo(view(tour.sample(0).camera, viewport.height)); veilHorizon(map, ground); state('waiting'); } else fly();
+  if (calm || document.hidden || options.has('wait')) { map.jumpTo(view(tour.sample(0).camera, viewport.height)); veilHorizon(map, made.poses[0], ground); state('waiting'); } else fly();
 }
 start().catch((e) => { console.error(e); stop(say.broke, `${say.again} (${e.message})`); });
