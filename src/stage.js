@@ -50,13 +50,14 @@ maplibregl.setWorkerUrl(new URL('maplibre-gl-worker.mjs', document.baseURI).href
 
 const sea = (i) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: seas[i] } }, maxzoom: 12, tolerance: 0.6 });
 const { fov: FOV, shift: SHIFT, tilt } = lens(innerWidth, innerHeight);
-const prints = trip.sheets?.(SHIFT) ?? sheets(plan.line, SHIFT);                            // 重ねる写真。下から順
+const near = Math.min(...flight.sights.map((s) => s.height ?? Infinity)) < 0.7; // 城や塔を回るほど低いか
+const prints = trip.sheets?.(SHIFT) ?? sheets(plan.line, SHIFT, near);                            // 重ねる写真。下から順
 const style = {
   version: 8,
   sources: {
     ...(plan.track ? { track: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: plan.track } }, tolerance: 0.2 } } : {}),
     ...Object.fromEntries(prints.map(({ id, kind, minzoom, maxzoom, tileSize }) => [id, { type: 'raster', tiles: [`tobe://${kind}/{z}/{x}/{y}`], minzoom, maxzoom, tileSize }])),
-    dem: { type: 'raster-dem', tiles: ['tobe://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 5, maxzoom: trip.relief ?? 10 },
+    dem: { type: 'raster-dem', tiles: ['tobe://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 5, maxzoom: trip.relief ?? (near ? 13 : 10) },
     ...Object.fromEntries(seas.map((_, i) => [`sea${i}`, sea(i)])), ...trip.sources,
   },
   layers: [
@@ -104,7 +105,7 @@ const staged = (map, later) => new Proxy(map, { get: (m, k) => (k === 'jumpTo' ?
 function open({ lng, lat, alt, bearing }, ground) {
   const b = (bearing * Math.PI) / 180, k = Math.cos((lat * Math.PI) / 180), at = (d) => ground(lng + (Math.sin(b) * d) / 111 / k, lat + (Math.cos(b) * d) / 111) ?? 0;
   const rise = (list) => Math.max(...list.map((d) => (at(d) - alt) / (d * 1000)));
-  const near = rise([3, 4.5, 6, 8, 10]) + 0.05, far = rise([14, 17, 20, 24]) - 0.02; // 遠い山は、目の高さよりはっきり高いときだけ(線路から見る富士山)
+  const near = rise([3, 4.5, 6, 8, 10, 12]) + 0.05, far = rise([14, 17, 20, 24]) - 0.02; // 遠い山は、目の高さよりはっきり高いときだけ(線路から見る富士山)
   return 1 - 0.8 * Math.min(1, Math.max(0, near / 0.04, far / 0.04));
 }
 /** 地図が描く地平線は、本当の地平線より少し手前で終わる。その縁を、もやで隠す。式は MapLibre の地平線と同じ。 */

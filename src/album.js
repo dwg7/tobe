@@ -29,13 +29,13 @@ export const books = {
 };
 
 /**
- * 重ねる写真を、下から順に返す。from: 出しておく地図の縮尺の下限。when: 低く飛ぶ間だけ(low)か、高く飛ぶ間だけ(high)か。shift: 画角による縮尺のずれ。
+ * 重ねる写真を、下から順に返す。from: 出しておく地図の縮尺の下限。when: 低く飛ぶ間だけ(low)か、高く飛ぶ間だけ(high)か。shift: 画角による縮尺のずれ。near: 建物が読めるほど低く飛ぶか。
  * 北海道では、高く飛ぶ間は衛星画像(色がそろっている)、低く飛ぶ間は空中写真(細かいが、撮った年で色が違う)。降りるにつれて入れ替わる。
  */
-export function sheets(line, shift) {
+export function sheets(line, shift, near = false) {
   const from = 14 + shift, far = { id: 'far', kind: 'photo', ...range(7, FAR, 256) }, photo = { id: 'photo', kind: 'photo', ...range(FAR + 1, 14, 512) };
-  if (!line.every(([lng, lat]) => lng > 139.2 && lng < 149 && lat > 41.85 && lat < 45.8)) return [far, photo, { id: 'close', kind: 'photo', ...range(15, 15, 512), from }];
-  return [{ ...far, when: 'high' }, { ...photo, when: 'high' }, { id: 'northfar', kind: 'north', ...range(6, 8, 512), when: 'low' }, { id: 'north', kind: 'north', ...range(9, 13, 1024), when: 'low' }, { id: 'northclose', kind: 'north', ...range(14, 14, 1024), from, when: 'low' }];
+  if (!line.every(([lng, lat]) => lng > 139.2 && lng < 149 && lat > 41.85 && lat < 45.8)) return [far, photo, { id: 'close', kind: 'photo', ...range(15, near ? 17 : 15, 512), from }];
+  return [{ ...far, when: 'high' }, { ...photo, when: 'high' }, { id: 'northfar', kind: 'north', ...range(6, 8, 512), when: 'low' }, { id: 'north', kind: 'north', ...range(9, 13, 1024), when: 'low' }, { id: 'northclose', kind: 'north', ...range(14, near ? 16 : 14, 1024), from, when: 'low' }];
 }
 /** 日本中を長く飛ぶときの重ね方。枚数を抑えるため、ふだんは一段粗くし、低い間だけ、手前に空中写真を足す。 */
 export const light = () => [{ id: 'far', kind: 'wide', ...range(6, 8, 1024) }, { id: 'photo', kind: 'wide', ...range(9, 12, 1024) }, { id: 'close', kind: 'photo', ...range(14, 14, 160), when: 'near' }];
