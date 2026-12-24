@@ -34,7 +34,7 @@ export function gazetteer({ pref, place }, also = []) {
     return { id, ja: kanji, yomi, roman, at: [lng, lat], kind, pref: pref[p] ?? '', shore, off, name: { ja: cutJa(kanji, kind === 'town' || (kind === 'pref' && kanji !== '北海道') ? kind : ''), en: english(roman, kind) },
       full: [ja(kanji), ja(yomi), fold(w), mixed(kanji, yomi)], stem: [ja(cutJa(kanji, kind)), ja(yomi), tail ? fold(w.slice(0, -1)) : fold(w).replace(/(misaki|zaki)$/, kind === 'cape' ? '' : '$&')] };
   });
-  for (const [name, kanji, names] of also) { const p = all.find((x) => x.ja === kanji || x.pref + x.ja === kanji); if (p) all.push({ ...p, name: names ?? p.name, full: [ja(name)], stem: [ja(name), ...(names ? [fold(tokens(names.en))] : [])] }); }
+  for (const [name, kanji, names] of also) { const p = all.find((x) => x.ja === kanji || x.pref + x.ja === kanji); if (p) all.push({ ...p, name: names ?? p.name, full: [ja(name), '', names ? fold(tokens(names.en)) : ''], stem: [ja(name)] }); }
   const prefs = Object.values(pref).map((n) => { const p = all.find((x) => x.kind === 'pref' && x.ja === n); return { ja: n, en: p.stem[2], show: p.name.en }; });
   for (const x of all) x.prefEn = prefs.find((p) => p.ja === x.pref)?.show ?? '';
 
@@ -54,7 +54,8 @@ export function gazetteer({ pref, place }, also = []) {
     if (w.length > 1 && HEAD[w[0]]) { kinds = [HEAD[w[0]]]; w = w.slice(1); }
     if (w.length > 1) { const k = Object.keys(TAIL).filter((t) => new RegExp(`^(${TAIL[t]})$`).test(w.at(-1))); if (k.length && (!kinds || kinds.some((x) => k.includes(x)))) { kinds ??= k; w = w.slice(0, -1); } }
     const s = fold(w), stem = all.filter((x) => inArea(x) && (!kinds || kinds.includes(x.kind)) && (x.stem.slice(2).includes(s) || x.stem[1] === s || x.full[2] === s));
-    return stem.length ? stem : full;
+    if (stem.length || full.length) return stem.length ? stem : full;
+    const ga = /^(.+?)ga(shima|jima)$/.exec(s); return ga ? match(`${ga[1]} island`) : []; // 佐渡が島
   }
 
   /** 候補を一つにする。near: 近くにあるはずの所(あれば)。返り値は { place } か { many } か { none, like }。 */

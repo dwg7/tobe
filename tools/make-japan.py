@@ -55,7 +55,7 @@ for lng in range(120, 156, CELL):
         around = [land[i] for i in tree.query(cell.buffer(0.06))]
         ground = to(unary_union(around)) if around else None
         steps, rough = [], []
-        for d in (0.12, 0.4, 0.8, 1.3, 2.0, 3.0):
+        for d in (0.3, 0.45, 0.65, 0.95, 1.5, 2.5):
             g = to(cell); g = g.difference(ground.buffer(d)) if ground is not None and not ground.is_empty else g
             g = polys(g); fine = [back(p.simplify(0.05 + d / 12)) for p in g if p.area > 1]
             steps.append([[rounded(r.coords, 4) for r in [p.exterior, *p.interiors] if len(r.coords) > 3] for p in fine])

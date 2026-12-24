@@ -1,7 +1,6 @@
 import * as maplibregl from 'maplibre-gl';
 import { compileTour, mapViewOf, playShots } from '../vendor/michiyuki.js';
-import coast from './coast.json';
-import { first } from './flight.js';
+import { journey } from './journey.js';
 import { direct } from './direct.js';
 import { compile } from './compile.js';
 import { around, survey } from './ground.js';
@@ -11,11 +10,16 @@ import { notes } from './note.js';
 import { pick, words } from './words.js';
 
 const $ = (id) => document.getElementById(id), now = () => performance.now(), opened = now();
-const options = new URLSearchParams(location.search);
+const options = new URLSearchParams(location.search.replace(/&amp;/g, '&'));
 const lang = pick(options.get('lang'), navigator.language), say = words(lang);
-document.documentElement.lang = lang; document.title = $('ask').textContent = say.ask;
+document.documentElement.lang = lang;
+const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').textContent = why; $('how').textContent = how; };
+// 0. 頼みを読み、何を見せるかを決める。飛べない頼みなら、ここで理由を出して止まる。
+const trip = await journey(location.search, lang, (title) => { document.title = $('ask').textContent = title; }).catch((e) => { console.error(e); return { stop: { why: say.map, how: say.again } }; });
+if (trip.stop) { $('ask').textContent = ''; stop(trip.stop.why, trip.stop.how); await new Promise(() => {}); }
+const { plan, sea: seas } = trip; $('left').textContent = trip.left;
 const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 8000, AHEAD = 12, GIVE_UP = 20000;
-const plan = first(coast.line), flight = direct(plan);
+const flight = direct(plan);
 const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
 
@@ -36,7 +40,7 @@ maplibregl.addProtocol('tobe', async ({ url }) => {
 });
 maplibregl.setWorkerUrl(new URL('maplibre-gl-worker.mjs', location.href).href);
 
-const sea = (i) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: coast.sea[i] } }, maxzoom: 12, tolerance: 0.6 });
+const sea = (i) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: seas[i] } }, maxzoom: 12, tolerance: 0.6 });
 // 写真は3段。far: いつも下にある粗い写真。photo: ふつうの写真。close: 低く飛ぶ見どころだけで足す、細かい写真。
 const photo = (minzoom, maxzoom, tileSize) => ({ type: 'raster', tiles: ['tobe://photo/{z}/{x}/{y}'], tileSize, minzoom, maxzoom });
 const { fov: FOV, shift: SHIFT, tilt } = lens(innerWidth, innerHeight);
@@ -46,7 +50,7 @@ const style = {
   sources: {
     far: photo(7, FAR, 256), photo: photo(FAR + 1, 14, 512), close: photo(15, 15, 512),
     dem: { type: 'raster-dem', tiles: ['tobe://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 5, maxzoom: 10 },
-    ...Object.fromEntries(coast.sea.map((_, i) => [`sea${i}`, sea(i)])),
+    ...Object.fromEntries(seas.map((_, i) => [`sea${i}`, sea(i)])),
   },
   layers: [
     { id: 'base', type: 'background', paint: { 'background-color': SEA } },
@@ -56,8 +60,6 @@ const style = {
   terrain: { source: 'dem', exaggeration: flight.exaggeration },
   sky: { 'sky-color': '#5a94cb', 'horizon-color': '#dfeaf0', 'fog-color': '#a9c6da', 'sky-horizon-blend': 0.75, 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.5 },
 };
-
-const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').textContent = why; $('how').textContent = how; };
 
 /** 軌道のどこで、どのタイルが要るか。地図の部品に、その時の視点で聞く。 */
 function needs(map, tour) {

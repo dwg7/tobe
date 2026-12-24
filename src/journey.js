@@ -1,0 +1,35 @@
+// 旅: リンクから、飛ぶ計画と、海を塗る面をそろえる。リンクに頼みがなければ、最初の一本にする。データはここで取る。
+import { read } from './ask.js';
+import { gazetteer } from './place.js';
+import { planOf, explain, title, leftOut } from './plan.js';
+import { short } from './fit.js';
+import also from './also.js';
+import coast from './coast.json';
+import { first } from './flight.js';
+
+const CELL = 3, REACH = 1.6;                                // 海の面の一区画(度)。道からこの度数より近い区画は、細かい面を使う
+const query = new URL(import.meta.url).search;
+const load = async (f) => { for (let i = 0; ; i++) { try { const r = await fetch(`data/${f}${query}`); if (!r.ok) throw new Error(`${f} ${r.status}`); return await r.json(); } catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 400 * 2 ** i)); } } };
+
+/** 海を塗る面6段。道の近くは細かく、遠くは粗く。 */
+async function seaAround(line) {
+  const near = new Set(), key = (v) => Math.floor(v / CELL) * CELL;
+  for (const [x, y] of line) for (const dx of [-REACH, 0, REACH]) for (const dy of [-REACH, 0, REACH]) near.add(`${key(x + dx)}_${key(y + dy)}`);
+  const far = await load('sea/far.json'), index = Object.keys(far).filter((k) => near.has(k)), fine = new Map();
+  await Promise.all(index.map(async (k) => { try { const r = await fetch(`data/sea/${k}.json${query}`); if (r.ok) fine.set(k, await r.json()); } catch { /* 粗い面のまま */ } })); // 島のない区画には、細かい面がない
+  return [0, 1, 2, 3, 4, 5].map((i) => Object.keys(far).flatMap((k) => (fine.get(k) ?? far[k])[i]));
+}
+
+/** 返り値は { plan, sea, left: 寄れなかった所の知らせ } か { stop: { why, how } }。named: 題が決まったら呼ぶ。 */
+export async function journey(search, lang, named) {
+  const ask = read(search);
+  if (!ask) { const plan = first(coast.line); named(title(plan, lang)); return { plan, sea: coast.sea, left: '' }; }
+  const fail = (wrong) => { const all = explain(wrong, lang); return { stop: { why: all.map((e) => e.why).slice(0, 2).join('\n'), how: all.map((e) => e.how).slice(0, 2).join('\n') } }; };
+  if (ask.wrong.some((w) => w.why === 'cut')) return fail([{ why: 'cut' }]);
+  const book = gazetteer(await load('place.json'), also), rings = {}, shoreOf = (n) => (rings[n] ??= load(`shore/${n}.json`));
+  const made = await planOf(ask, book, shoreOf); if (made.wrong) return fail(made.wrong);
+  named(title(made.plan, lang));
+  const need = await short(made.plan, async (seconds) => (await planOf({ ...ask, seconds }, book, shoreOf)).plan);
+  if (need) return fail([{ why: 'fast', what: made.plan.seconds, need }]);
+  return { plan: made.plan, sea: await seaAround(made.plan.line), left: leftOut(made.skipped, lang) };
+}
