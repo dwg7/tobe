@@ -27,7 +27,8 @@
 | 英語で書く | [`#from-Tokyo/Mt.-Fuji/to-Nagoya/fly`](https://dwg7.unopengis.org/tobe/#from-Tokyo/Mt.-Fuji/to-Nagoya/fly) |
 
 - 必ず要るのは、出発、到着、「飛べ」だけ。秒数と見どころは、書かなければページが決める。
-- 飛べるのは日本の中だけ。書けるのは市町村、岬、島、湖、山などの名前で、城や橋の名前では引けない。駅の名前は、線路に沿うときに使える。
+- 飛べるのは日本の中だけ。市町村、岬、島、湖、山、駅のほか、城、寺、橋、温泉、空港、球場など約1万の名所を、ふだんの呼び名でも引ける。表にない所は `じいちゃんち@39.330,141.530` のように、名前の後に @緯度,経度 を付ければ飛べる。
+- 見たい所が一つだけなら `#姫路城を回って/飛べ`。
 - 飛べない頼みは、理由と直し方を出して止まる。
 
 くわしい書式と、この形を選んだ理由は [docs/ask.md](docs/ask.md)。
@@ -66,8 +67,8 @@ flowchart TD
   H --> I["飛ぶ"]
 ```
 
-1. **頼みを読む。** 書かれた意図だけを取り出す。座標、高さ、角度はリンクに書かせない。言葉をまちがえない仕事は生成AIに、位置をまちがえない仕事はページに分けている。最後の「飛べ」がなければ、途中で切れたリンクとして止まる。
-2. **計画する。** 地名の表で場所を引き、海岸、線路、直線のどれかで結ぶ。見どころが書かれていなければ、道のそばの岬、市、山などから選ぶ。
+1. **頼みを読む。** 書かれた意図だけを取り出す。高さや角度はリンクに書かせない。城や橋などには、生成AIが知っている位置の見当を添えさせる。言葉をまちがえない仕事は生成AIに、位置を確かめる仕事はページに分けている。最後の「飛べ」がなければ、途中で切れたリンクとして止まる。
+2. **計画する。** 地名、名所、駅の表で場所を引き（表にない所だけ、添えられた位置を使う）、海岸、線路、直線のどれかで結ぶ。見どころが書かれていなければ、道のそばの岬、市、山などから選ぶ。
 3. **間に合うか確かめる。** 速すぎて景色が読めないなら、任された秒数は延ばす。頼まれた秒数は勝手に変えず、何秒なら飛べるかを答えて止まる。
 4. **演出を決める。** 離れた所の間は高く速く、見どころでは低く遅く。画面の中の流れの速さがそろうように、高さと時間を配る（van Wijk と Nuij の方法、2003年）。岬は海の側を回って突端を見せ、街は周りを回る。鉄道では、回らずに線路の上を行く。
 5. **軌道にして検査する。** 粗い標高を先に取り、0.05秒ごとのカメラの位置と向きを作る。地面から300m未満に近づく所や、標高のわからない所があれば、飛ばない。
@@ -84,6 +85,8 @@ flowchart TD
 | **頼みから計画まで** | | |
 | ask.js | リンクを読み、書かれた意図を取り出す。逆に、頼みをリンクに戻す | 地名、地図 |
 | place.js | 地名から場所を引く。日本語、かな、ローマ字、英語 | 地図、リンク |
+| atlas.js、called.js | 地名、名所、駅、添えられた位置を、この順に引く。呼び名の一覧 | 地図、リンク |
+| circle.js | 場所一つを、一回りして見せる飛び方 | 地名、リンク |
 | also.js、stops.js | 表にない通称と、駅の英字名を足す | |
 | route.js | 海岸か、まっすぐか、線路で、道の線を引く | 時刻、地図 |
 | rail.js | 駅を決め、駅と駅の間の線路をたどる | 地図、時刻 |
@@ -146,6 +149,8 @@ flowchart TD
 - 標高: 国土地理院のデータを加工した mapterhorn-japan-bridge。高さは強調せず、そのまま（1倍）見せる。
 - 海岸線: 地球地図日本 © 国土地理院（[dataofjapan/land](https://github.com/dataofjapan/land) の GeoJSON）を加工。サハリンなどは Natural Earth。`tools/make-coast.py` で作る。
 - 地名: [地名集日本](https://www.gsi.go.jp/kihonjohochousa/gazetteer.html)（国土地理院・海上保安庁）を加工。CSV は [sorami/gazetter-of-japan](https://github.com/sorami/gazetter-of-japan) による。`tools/make-place.py` で作る。
+- 名所: [旅行ログ用データ](https://github.com/rtcode337/travel-log-data)（rtcode337）の観光地の表から、名前と位置だけを使って加工。もとは フリー百科事典『ウィキペディア（Wikipedia）』（CC BY-SA 4.0）と Wikidata（CC0）。`tools/make-spot.py` で `data/spot.json` を作る。
+- 政令指定都市の区: [Geolonia 住所データ](https://github.com/geolonia/japanese-addresses)（CC BY 4.0）を加工して `data/spot.json` に入れた。
 - 鉄道: [国土数値情報（鉄道データ）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html)（国土交通省、CC BY 4.0）2024年度版を加工。`tools/make-rail.py` で作る。
 - 気象通報（/tsuho/）: [気象庁 漁業気象通報（放送原稿）](https://www.data.jma.go.jp/yoho/gyogyou/)を加工して天気図に描く。言葉は変えない。天気図の陸は Natural Earth（`tools/make-chart.py`）。
 - カメラ: [michiyuki](https://github.com/dwg7/michiyuki)（CC0）。地図: MapLibre GL JS（BSD-3-Clause）。
@@ -156,7 +161,7 @@ tobe のために書いたコードと文書は [CC0 1.0](LICENSE)。許しを�
 
 次のものは CC0 の対象外で、それぞれの提供元の条件に従う。
 
-- 上の「出典」にあるデータと、それを加工して入れてあるもの: `data/`、`src/coast.json`、`src/tsuho/station.json`、試験用の気象通報の原稿（`test/`）。鉄道の `data/rail.json` は CC BY 4.0 で、出典の記載が要る。
+- 上の「出典」にあるデータと、それを加工して入れてあるもの: `data/`、`src/coast.json`、`src/tsuho/station.json`、試験用の気象通報の原稿（`test/`）。鉄道の `data/rail.json` は CC BY 4.0 で、出典の記載が要る。名所の `data/spot.json` は CC BY-SA 4.0 で、出典を書き、加工したものも同じ条件で配る。
 - 飛ぶときに読み込む写真と標高のタイル、気象通報。
 - 外部の部品: MapLibre GL JS（BSD-3-Clause）。`vendor/michiyuki.js` は、もとから CC0。
 
