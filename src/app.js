@@ -12,7 +12,7 @@ import { pick, words } from './words.js';
 const $ = (id) => document.getElementById(id), now = () => performance.now(), opened = now();
 const options = new URLSearchParams(location.search.replace(/&amp;/g, '&'));
 const lang = pick(options.get('lang'), navigator.language), say = words(lang);
-document.documentElement.lang = lang;
+document.documentElement.lang = lang; $('make').textContent = say.make; $('make').href = `ask/?lang=${lang}`;
 const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').textContent = why; $('how').textContent = how; };
 // 0. 頼みを読み、何を見せるかを決める。飛べない頼みなら、ここで理由を出して止まる。
 const trip = await journey(location.search, lang, (title) => { document.title = $('ask').textContent = title; }).catch((e) => { console.error(e); return { stop: { why: say.map, how: say.again } }; });

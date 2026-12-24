@@ -55,6 +55,7 @@ export function gazetteer({ pref, place }, also = []) {
     if (w.length > 1) { const k = Object.keys(TAIL).filter((t) => new RegExp(`^(${TAIL[t]})$`).test(w.at(-1))); if (k.length && (!kinds || kinds.some((x) => k.includes(x)))) { kinds ??= k; w = w.slice(0, -1); } }
     const s = fold(w), stem = all.filter((x) => inArea(x) && (!kinds || kinds.includes(x.kind)) && (x.stem.slice(2).includes(s) || x.stem[1] === s || x.full[2] === s));
     if (stem.length || full.length) return stem.length ? stem : full;
+    for (const [p, rest] of [[w.at(-1), w.slice(0, -1)], [w[0], w.slice(1)]]) { const own = !area && rest.length && prefs.find((x) => x.en === fold([p])); if (own) return match(`${rest.join(' ')}, ${own.en}`); } // 「Fuchu Hiroshima」
     const ga = /^(.+?)ga(shima|jima)$/.exec(s); return ga ? match(`${ga[1]} island`) : []; // 佐渡が島
   }
 
