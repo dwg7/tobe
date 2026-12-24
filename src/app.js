@@ -20,7 +20,7 @@ const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').t
 const trip = await journey(location.search, lang, (title) => { document.title = $('ask').textContent = title; }).catch((e) => { console.error(e); return { stop: { why: say.map, how: say.again } }; });
 if (trip.stop) { $('ask').textContent = ''; stop(trip.stop.why, trip.stop.how); $('fix').append(...(trip.stop.fixes ?? []).map(({ label, href }) => Object.assign(document.createElement('a'), { textContent: label, href }))); await new Promise(() => {}); }
 const { plan, sea: seas } = trip; $('left').textContent = trip.left;
-const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 8000, AHEAD = 12, GIVE_UP = 20000;
+const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 6000, AHEAD = 12, GIVE_UP = 20000;
 const flight = direct(plan);
 const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
@@ -57,7 +57,7 @@ const style = {
   layers: [
     { id: 'base', type: 'background', paint: { 'background-color': SEA } },
     ...['far', 'photo', 'close'].map((id) => ({ id, type: 'raster', source: id, minzoom: id === 'close' ? LOW : 0, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-contrast': 0.06 } })),
-    ...[0.3, 0.4, 0.5, 0.55, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
+    ...[0.5, 0.55, 0.6, 0.6, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
   ],
   terrain: { source: 'dem', exaggeration: flight.exaggeration },
   sky: { 'sky-color': '#5a94cb', 'horizon-color': '#dfeaf0', 'fog-color': '#a9c6da', 'sky-horizon-blend': 0.75, 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.5 },
@@ -72,18 +72,18 @@ function needs(map, tour) {
     for (const id of ['dem', 'far', 'photo', 'close']) {
       const s = style.sources[id]; if (id === 'close' && map.getZoom() < LOW) continue;
       for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain }))
-        for (const key of id === 'dem' ? [`dem/${c.z}/${c.x}/${c.y}`] : made9(c.z, c.x, c.y)) if (!seen.has(key)) seen.set(key, id === 'far' ? Math.max(0, t - AHEAD) : t); // 粗い写真は、ほかより先に
+        for (const key of id === 'dem' ? [`dem/${c.z}/${c.x}/${c.y}`] : made9(c.z, c.x, c.y)) if (!seen.has(key)) seen.set(key, t);
     }
   }
   map.jumpTo(from);
   // 地図は、手前の粗いタイルも別に求める。粗い写真は2段上まで、標高は一番上まで足しておく。
-  const early = (key, need) => { if (!(seen.get(key) <= need)) seen.set(key, need); };
+  const early = (key, need) => { if (!(seen.get(key) <= need)) seen.set(key, need); }, coarse = (key) => key.startsWith(`photo/${FAR}/`);
   for (const [key, need] of [...seen]) {
     const [kind, z, x, y] = key.split('/').map((v, i) => (i ? +v : v));
     if (kind === 'dem') for (let n = 1; z - n >= 5; n++) early(`dem/${z - n}/${x >> n}/${y >> n}`, need);
     else if (z === FAR) for (const k of made9(7, x >> 2, y >> 2)) early(k, need);
   }
-  return [...seen].map(([key, need]) => ({ key, need: Math.max(0, need - 0.8) }));
+  return [...seen].map(([key, t]) => ({ key, need: Math.max(0, t - (coarse(key) ? AHEAD : 0.8)), due: Math.max(0, t - 0.8) })); // 粗い写真は、使う時よりずっと先に取る
 }
 const shift = (v) => ({ ...v, zoom: v.zoom + SHIFT }), view = (camera, h) => shift(mapViewOf(camera, h, 85));
 /** michiyuki に渡す地図。画角の分だけ縮尺をずらすほかは、地図そのもの。 */
@@ -118,7 +118,7 @@ async function start() {
   Object.assign(window.tobe, { tour, made, ground });
   if (low < 300 || log.unknown || Math.abs(tour.duration - flight.seconds) > 0.05) return stop(say.unsafe, say.review);
 
-  // 3. 使う順にタイルを取り、最後まで間に合う見込みになったら飛ぶ。待つのは8秒まで。
+  // 3. 使う順にタイルを取り、最後まで間に合う見込みになったら飛ぶ。待つのは6秒まで。
   map.setCenterClampedToGround(false);
   const list = needs(map, tour); log.planned = list.length; mark('planned');
   store.plan(list);
@@ -128,7 +128,7 @@ async function start() {
   while (!ready) {
     await new Promise((r) => setTimeout(r, 120));
     const spent = now() - began, bad = store.count.failed, rate = Math.max(1, (store.count.got + store.count.none - got0) / (spent / 1000)), base = store.left(0), first = store.left(5);
-    ready = !base && ((!first && inTime(store.waiting(), rate)) || spent > PATIENCE); // 先の12秒ぶんの粗い写真があれば、8秒で飛ぶ。残りは飛びながら先に取る
+    ready = !base && ((!first && inTime(store.waiting(), rate)) || spent > PATIENCE); // 先の12秒ぶんの粗い写真があれば、6秒で飛ぶ。残りは飛びながら先に取る
     if (bad > 20 || (ready && bad > 3)) return stop(say.map, say.again);
     $('bar').style.transform = `scaleX(${Math.min(1, spent / PATIENCE)})`;
     if (!ready && spent > GIVE_UP) return stop(say.map, say.again);
