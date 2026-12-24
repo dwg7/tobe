@@ -41,6 +41,12 @@ export function direct(from, to, sights) {
   return finish({ land: null, line, km: lengthOf(line) }, map, sights, sights.map((s) => map.in(s.at)), false);
 }
 
+/** 線路の道。line は、たどった線路 [[経度, 緯度], …]。 */
+export function tracked(line, sights) {
+  const map = plane((line[0][1] + line.at(-1)[1]) / 2), flat = line.map(map.in);
+  return finish({ land: null, line: flat, km: lengthOf(flat) }, map, sights, sights.map((s) => map.in(s.at)), true);
+}
+
 function finish({ land, line, km }, map, sights, S, sort) {
   const placed = sights.map((s, k) => { const { s: along, d } = foot(line, S[k]); return { ...s, along, d }; });
   if (sort) placed.sort((a, b) => a.along - b.along);

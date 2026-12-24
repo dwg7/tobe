@@ -2,7 +2,7 @@
 // 網は国土数値情報の鉄道データから作る(tools/make-rail.py)。運行の本数や列車の行き先は、持っていない。
 const KM = 111.13, km = (a, b) => Math.hypot((a[0] - b[0]) * 111.32 * Math.cos((a[1] * Math.PI) / 180), (a[1] - b[1]) * KM);
 const lengthOf = (p) => p.reduce((s, q, i) => (i ? s + km(p[i - 1], q) : 0), 0);
-const CHANGE = 2, SIDE = 1.4, FAST = 0.6, NEAR = 15;        // 乗り換えの重さ(km)、幹でない線の重さ、新幹線の重さ、町から駅まで(km)
+const CHANGE = 6, SIDE = 1.4, OTHER = 1.1, FAST = 0.8, NEAR = 15; // 乗り換えの重さ(km)、JRの幹でない線、JRでない線、新幹線の重さ、町から駅まで(km)
 const [SHINKANSEN, JR] = [0, 1];
 /** 使える線路。JRで、鉄道で、新幹線で。 */
 const USE = { jr: (k) => k <= JR, train: () => true, shinkansen: (k) => k <= JR };
@@ -45,7 +45,7 @@ export function railway({ station, node, edge, change }) {
       }
       for (const l of links[n]) {
         if (l.e && !USE[by](l.e.kind)) continue;
-        const c = w + (l.e ? l.e.km * (l.e.kind === SHINKANSEN ? (by === 'shinkansen' ? 0.25 : FAST) : l.e.main ? 1 : SIDE) : CHANGE);
+        const c = w + (l.e ? l.e.km * (l.e.kind === SHINKANSEN ? { jr: FAST, train: 1, shinkansen: 0.25 }[by] : l.e.kind !== JR ? OTHER : l.e.main ? 1 : SIDE) : CHANGE);
         if (c < (cost.get(l.to) ?? Infinity)) { cost.set(l.to, c); came.set(l.to, [n, l]); push([c, l.to]); }
       }
     }

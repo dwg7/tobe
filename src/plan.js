@@ -1,11 +1,13 @@
 // 計画: 頼みの地名を場所に、道を線に直す。飛べない頼みは、理由と直し方にして返す(画面も時刻の割り振りも知らない)。
 import { write } from './ask.js';
 import { labelOf } from './place.js';
-import { coastal, direct } from './route.js';
+import { coastal, direct, tracked } from './route.js';
+const RAIL = { jr: 'JR', train: '鉄道', shinkansen: '新幹線' };
 const same = (a, b) => a.id === b.id || a.ja === b.ja && a.pref === b.pref;
 
-/** ask: read() の返り値。book: gazetteer()。shoreOf(番号): 島の輪を取る。返り値は { plan, skipped: [寄れない見どころ] } か { wrong: [{ why, what, … }] }。 */
-export async function planOf(ask, book, shoreOf) {
+/** ask: read() の返り値。book: gazetteer()。shoreOf(番号): 島の輪を取る。railOf(): 線路の網(railway())を取る。返り値は { plan, skipped: [寄れない見どころ] } か { wrong: [{ why, what, … }] }。 */
+export async function planOf(ask, book, shoreOf, railOf) {
+  if (RAIL[ask.along]) return byRail(ask, book, await railOf());
   const wrong = [...ask.wrong], skipped = [], coast = ask.along === 'coast', put = (role, text, r) => wrong.push(r.many ? { why: 'many', what: text, role, list: r.many } : r.elsewhere ? { why: 'inland', what: text, role } : { why: 'unknown', what: text, role, list: r.like });
   const beach = (p) => p.shore >= 0 && p.off < 30;          // 海岸に沿うなら、海の近くの所だけ
   const ends = { from: ask.from && book.find(ask.from, coast ? beach : undefined), to: ask.to && book.find(ask.to, coast ? beach : undefined) };
@@ -28,7 +30,7 @@ export async function planOf(ask, book, shoreOf) {
   }
   if (wrong.length || !from || !to) return { wrong };
 
-  const seconds = (km) => ask.seconds ?? Math.min(90, Math.max(30, 5 * Math.round((20 + km / 30) / 5)));
+  const seconds = lasting(ask);
   const act = (p) => sights.find((s) => same(s, p))?.act ?? 'auto', middle = sights.filter((s, i) => !same(s, from) && !same(s, to) && sights.findIndex((x) => same(x, s)) === i);
   let way = coast ? coastal(await shoreOf(from.shore), from, to, middle) : direct(from, to, middle);
   skipped.push(...way.astray.map((p) => p.name));
@@ -38,9 +40,63 @@ export async function planOf(ask, book, shoreOf) {
   return { plan: { seconds: seconds(way.km), style: ask.style, line: way.line, land: way.land, km: Math.round(way.km), sights: [show(from, act(from)), ...way.sights.map((s) => show(s, s.act)), show(to, act(to))] }, skipped };
 }
 
+const lasting = (ask) => (km) => ask.seconds ?? Math.min(90, Math.max(30, 5 * Math.round((20 + km / 30) / 5)));
+
+/** 線路に沿う計画。出発と到着は駅にする。町や英字の名前なら、いちばん近い駅。 */
+function byRail(ask, book, rails) {
+  const by = ask.along, wrong = [...ask.wrong], skipped = [], gap = (a, b) => Math.hypot((a[0] - b[0]) * 90, (a[1] - b[1]) * 111);
+  const prefs = [...new Set(book.all.map((p) => p.pref))].filter(Boolean);
+  /** 書かれた名前に合う駅。返り値は { list, place, r }。 */
+  const look = (text) => {
+    const pref = prefs.find((n) => text.startsWith(n) && text.length > n.length), name = pref ? text.slice(pref.length) : text, shin = /^shin[\s-]+(.+)$/i.exec(text);
+    const list = rails.find(name, by).map((s) => dress(s, book)).filter((s) => !pref || s.pref === pref); if (list.length) return { list };
+    if (shin) { const p = book.find(shin[1]).place, s = p && rails.find(`新${p.name.ja}`, by)[0]; if (s) return { list: [{ ...dress(s, book), name: { ja: s.ja, en: `Shin-${p.name.en}` } }] }; }
+    const r = book.find(text.replace(/(?:駅|[\s-]+sta(?:tion)?)$/i, '')); if (!r.place) return { list: [], r };
+    const s = rails.near(r.place.at, by, [r.place.name.ja, r.place.ja]); return { list: s ? [dress(s, book, r.place)] : [], r, place: r.place };
+  };
+  /** 同じ名前の駅がいくつもあれば、もう片方のすぐ近く(60km)の駅、次に、その名前の市の駅を選ぶ。 */
+  const settle = (text, list, other) => {
+    if (list.length < 2) return list[0];
+    const close = other ? list.filter((s) => gap(s.at, other.at) < 60 && gap(s.at, other.at) > 1) : []; if (close.length === 1) return close[0];
+    const city = book.find(text, (p) => p.ja.endsWith('市')).place, home = city && list.filter((s) => gap(s.at, city.at) < 15); return home?.length === 1 ? home[0] : undefined;
+  };
+  const found = {}; for (const k of ['from', 'to']) if (ask[k]) found[k] = look(ask[k]);
+  const only = (k) => (found[k]?.list.length === 1 ? found[k].list[0] : undefined), ends = {};
+  for (const [k, o] of [['from', 'to'], ['to', 'from']]) {
+    const f = found[k]; if (!f) continue;
+    ends[k] = settle(ask[k], f.list, only(o)); if (ends[k]) continue;
+    wrong.push(f.list.length ? { why: 'many', what: ask[k], role: k, list: f.list } : f.place ? { why: 'nostation', what: ask[k], role: k, by } : f.r.many ? { why: 'many', what: ask[k], role: k, list: f.r.many } : { why: 'unknown', what: ask[k], role: k, list: f.r.like ?? [] });
+  }
+  const { from, to } = ends; if (from && to && gap(from.at, to.at) < 0.5) wrong.push({ why: 'nowhere', what: ask.from });
+  if (wrong.length || !from || !to) return { wrong };
+
+  // 途中に書かれた駅は、通る。駅でない所(湖、岬、山)は、そばを通るときに見る。
+  const stops = [], sights = [], away = (p) => gap(p.at, from.at) + gap(p.at, to.at);
+  for (const { name, act } of ask.see) {
+    const s = rails.find(name, by).map((x) => dress(x, book)).sort((a, b) => away(a) - away(b))[0], p = book.along(name, (x) => 90 * Math.hypot(x.at[0] - from.at[0], x.at[1] - from.at[1]) + 90 * Math.hypot(x.at[0] - to.at[0], x.at[1] - to.at[1])).place;
+    const at = s && (!p || gap(s.at, p.at) < 30 || away(s) < away(p)) ? s : p && p.kind === 'town' ? { ...(rails.near(p.at, by, [p.name.ja]) ?? { at: p.at }), ...{ name: p.name, kind: p.kind, id: p.id, pref: p.pref, ja: p.ja } } : p;
+    if (!at) { skipped.push(name); continue; }
+    if (at.nodes) stops.push(at); sights.push({ ...at, act });
+  }
+  const r = rails.route(from, to, stops, by); if (!r) return { wrong: [{ why: 'norail', a: from, b: to, by }] };
+  const way = tracked(r.line, sights.filter((s, i) => !same(s, from) && !same(s, to) && sights.findIndex((x) => same(x, s)) === i)), seconds = lasting(ask)(way.km);
+  skipped.push(...way.astray.map((p) => p.name));
+  // 間が空くと、高く上がって線路が見えなくなる。空いた所には、沿線の町を足す。
+  const more = scenic(way, book, from, to, seconds, true, 25).filter((p) => way.sights.every((s) => Math.abs(s.along - p.along) > 30));
+  way.sights = [...way.sights, ...more].sort((a, b) => a.along - b.along);
+  const show = ({ name, at, kind }, act) => ({ name, at, kind, act: act === 'auto' && kind === 'town' ? 'along' : act }); // 町は、回らずに線路の上を通る
+  return { plan: { seconds, style: ask.style, rail: by, track: r.line, line: way.line, land: null, km: Math.round(way.km), sights: [show(from, 'auto'), ...way.sights.map((s) => show(s, s.act)), show(to, 'auto')] }, skipped };
+}
+/** 駅を、地名と同じ形にする。place: もとになった町(あれば)。英語の名前は、同じ名前の町から借りる。 */
+function dress(s, book, place) {
+  const p = place ?? book.match(s.ja).find((x) => Math.hypot(x.at[0] - s.at[0], x.at[1] - s.at[1]) < 0.3), own = p?.name.ja === s.ja || p?.ja === s.ja;
+  return { ...s, id: `駅${s.n}`, kind: 'town', pref: PREF[s.pref - 1], prefEn: p?.prefEn ?? '', roman: own ? p.name.en : s.ja, name: { ja: s.ja, en: own ? p.name.en : s.ja }, ja: `${s.ja}駅` };
+}
+const PREF = '北海道 青森県 岩手県 宮城県 秋田県 山形県 福島県 茨城県 栃木県 群馬県 埼玉県 千葉県 東京都 神奈川県 新潟県 富山県 石川県 福井県 山梨県 長野県 岐阜県 静岡県 愛知県 三重県 滋賀県 京都府 大阪府 兵庫県 奈良県 和歌山県 鳥取県 島根県 岡山県 広島県 山口県 徳島県 香川県 愛媛県 高知県 福岡県 佐賀県 長崎県 熊本県 大分県 宮崎県 鹿児島県 沖縄県'.split(' ');
+
 /** 見どころが書かれていないとき、道のそばの岬と市から、間が空くように選ぶ。 */
-function scenic(way, book, from, to, seconds, coast) {
-  const n = Math.min(Math.floor(seconds / 12), Math.floor(way.km / 60)), out = [];
+function scenic(way, book, from, to, seconds, coast, every = 60) {
+  const n = Math.min(Math.floor(seconds / 12), Math.floor(way.km / every)), out = [];
   if (n < 1) return out;
   const far = coast ? 4 : Math.min(80, Math.max(12, (way.km - 300) / 15)); // 長い道は海の上を行くことがあるので、道のりに応じて遠くまで探す
   const near = way.place(book.all.filter((p) => (p.kind === 'cape' || p.ja.endsWith('市') || (!coast && ['mountain', 'lake'].includes(p.kind))) && !same(p, from) && !same(p, to)), far);
@@ -61,8 +117,9 @@ const SAY = {
     garbled: () => ['リンクの字が、途中で壊れています。', 'リンクを、もう一度作ってもらってください。'],
     old: () => ['このリンクは、前の書き方です。', '「自分のツアーを頼む」から、新しい説明で作り直してください。'],
     missing: (w) => (w.what === 'from' ? ['出発する所が、書かれていません。', '「根室から」のように足してください。'] : ['着く所が、書かれていません。', '「稚内まで」のように足してください。']),
-    rail: () => ['鉄道に沿う飛び方は、まだありません。', 'いまは、海岸に沿うか、まっすぐ飛べます。'],
-    'way?': (w) => [`「${w.what}」に沿う飛び方は、まだありません。`, '「海岸線を」か「まっすぐ」と書けます。'],
+    norail: (w) => [`${w.a.name.ja}から${w.b.name.ja}まで、${RAIL[w.by]}の線路ではつながっていません。`, 'まっすぐなら飛べます。'],
+    nostation: (w) => [`「${w.what}」の近くに、${w.by === 'train' ? '' : 'JRの'}駅が見つかりません。`, '駅のある町にするか、まっすぐ飛んでください。'],
+    'way?': (w) => [`「${w.what}」に沿う飛び方は、まだありません。`, '「海岸線を」「JRで」「鉄道で」「まっすぐ」と書けます。'],
     'sec?': (w) => [`「${w.what}」では飛べません。`, '15秒から180秒までにしてください。'],
     unknown: (w) => [`${ROLE.ja[w.role]}の「${w.what}」が、地名の表に見つかりません。`, w.list.length ? 'この中に、行きたい所はありますか。' : '市町村、岬、島、湖、山の名前で書いてください。日本の中だけを飛べます。'],
     many: (w) => [`「${w.what}」は、いくつもあります。`, 'どれかを選んでください。'],
@@ -76,8 +133,9 @@ const SAY = {
     garbled: () => ['The text of this link is damaged.', 'Ask for the link again.'],
     old: () => ['This link is written in the old form.', 'Use "Make your own" to get the new instructions.'],
     missing: (w) => (w.what === 'from' ? ['This link has no starting place.', 'Add one, such as "from-Nemuro".'] : ['This link has no destination.', 'Add one, such as "to-Wakkanai".']),
-    rail: () => ['Following a railway is not available yet.', 'For now you can follow the coast or go straight.'],
-    'way?': (w) => [`Flying by "${w.what}" is not available yet.`, 'You can write "along-the-coast" or "straight".'],
+    norail: (w) => [`No ${w.by === 'train' ? 'railway' : 'JR line'} connects ${w.a.name.en} and ${w.b.name.en}.`, 'You can fly directly.'],
+    nostation: (w) => [`There is no ${w.by === 'train' ? '' : 'JR '}station near "${w.what}".`, 'Choose a town with a station, or fly directly.'],
+    'way?': (w) => [`Flying by "${w.what}" is not available yet.`, 'You can write "along-the-coast", "by-JR", "by-train" or "straight".'],
     'sec?': (w) => [`A flight cannot last "${w.what}".`, 'Choose from 15 to 180 seconds.'],
     unknown: (w) => [`"${w.what}" (${ROLE.en[w.role]}) is not in the list of place names.`, w.list.length ? 'Did you mean one of these?' : 'Use the name of a city, cape, island, lake or mountain in Japan.'],
     many: (w) => [`There is more than one "${w.what}".`, 'Please choose one.'],
@@ -94,7 +152,8 @@ export function fixes(wrong, lang, ask) {
   if (wrong.length !== 1) return [];
   const [w] = wrong, ja = lang === 'ja', to = (label, change) => ({ label, href: write({ ...ask, ...change }, lang) });
   if (w.why === 'cut' && ask.from && ask.to) return [to(ja ? 'このまま飛ぶ' : 'Fly anyway', {})];
-  if (['apart', 'inland', 'rail', 'way?'].includes(w.why) && ask.from && ask.to) return [to(ja ? 'まっすぐ飛ぶ' : 'Fly directly', { along: 'straight' })];
+  if (w.why === 'way?' && /線$|line$/i.test(w.what) && ask.from && ask.to) return [to(ja ? 'JRで飛ぶ' : 'Fly by JR', { along: 'jr' }), to(ja ? '鉄道で飛ぶ' : 'Fly by train', { along: 'train' })];
+  if (['apart', 'inland', 'norail', 'nostation', 'way?'].includes(w.why) && ask.from && ask.to) return [to(ja ? 'まっすぐ飛ぶ' : 'Fly directly', { along: 'straight' })];
   if (w.why === 'fast' && w.need <= 180) return [to(ja ? `${w.need}秒で飛ぶ` : `Fly in ${w.need} seconds`, { seconds: w.need })];
   if (w.why === 'fast' && w.bare) return [to(ja ? '見どころを任せて飛ぶ' : 'Let the page choose the sights', { see: [] })];
   if (w.why === 'many' || w.why === 'unknown') return w.list.slice(0, 3).map((p) => to(labelOf(p, lang), ask.from === ask.to ? { from: labelOf(p, lang), to: labelOf(p, lang) } : { [w.role]: labelOf(p, lang) }));
@@ -102,10 +161,10 @@ export function fixes(wrong, lang, ask) {
 }
 
 /** 頼みを、一文に戻す。開いた人が、何が飛ぶかを先に読める。 */
-export function title({ sights, land, style, seconds }, lang) {
+export function title({ sights, land, rail, style, seconds }, lang) {
   const a = sights[0].name[lang], b = sights.at(-1).name[lang], how = { low: ['低く', 'low '], high: ['高く', 'high '] }[style] ?? ['', '']; // 頼まれていない高さは、言わない
-  if (lang === 'ja') return a === b ? `${a}の海岸線を、${seconds}秒で${how[0]}一周せよ` : `${a}から${b}まで、${land ? '海岸線を' : ''}${seconds}秒で${how[0]}飛べ`;
-  return a === b ? `Fly ${how[1]}around the coast of ${a} in ${seconds} seconds` : `Fly ${how[1]}${land ? 'along the coast ' : ''}from ${a} to ${b} in ${seconds} seconds`;
+  if (lang === 'ja') return a === b ? `${a}の海岸線を、${seconds}秒で${how[0]}一周せよ` : `${a}から${b}まで、${land ? '海岸線を' : rail ? `${RAIL[rail]}の線路を` : ''}${seconds}秒で${how[0]}飛べ`;
+  return a === b ? `Fly ${how[1]}around the coast of ${a} in ${seconds} seconds` : `Fly ${how[1]}${land ? 'along the coast ' : rail ? `along the ${{ jr: 'JR line', train: 'railway', shinkansen: 'Shinkansen' }[rail]} ` : ''}from ${a} to ${b} in ${seconds} seconds`;
 }
 /** 寄れなかった見どころの知らせ。 */
 export const leftOut = (skipped, lang) => (skipped.length ? (lang === 'ja' ? `地名の表にないか、道から遠いので、寄らなかった所: ${skipped.map((s) => s.ja ?? s).join('、')}` : `Not visited (not in the list of place names, or too far from the route): ${skipped.map((s) => s.en ?? s).join(', ')}`) : '');

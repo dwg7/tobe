@@ -1,13 +1,14 @@
 // いろいろな頼みを、画面なしで最後まで通す: node tools/tour.mjs ['#根室から/稚内まで/飛べ' … か、リンクを並べたファイル]
 import { readFileSync } from 'node:fs';
 import { read } from '../src/ask.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain } from '../src/plan.js'; import also from '../src/also.js';
-import { direct } from '../src/direct.js'; import { compile } from '../src/compile.js'; import { short } from '../src/fit.js';
+import { direct } from '../src/direct.js'; import { compile } from '../src/compile.js'; import { railway } from '../src/rail.js'; import { short } from '../src/fit.js';
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url))), book = gazetteer(load('place.json'), also);
+let net; const railOf = async () => (net ??= railway(load('rail.json')));
 const LIST = process.argv[2]?.startsWith('#') ? process.argv.slice(2) : readFileSync(process.argv[2] ?? new URL('asks.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^#[^# ]/.test(l));
 for (const q of LIST) {
-  const t0 = performance.now(), ask = read(q), r = ask ? await planOf(ask, book, (n) => load(`shore/${n}.json`)) : { wrong: [] };
+  const t0 = performance.now(), ask = read(q), r = ask ? await planOf(ask, book, (n) => load(`shore/${n}.json`), railOf) : { wrong: [] };
   if (!r.plan) { console.log('STOP ', q, '→', explain(r.wrong, 'ja').map((e) => `${e.why} ${e.how}`).join(' ')); continue; }
-  const timed = (seconds) => planOf({ ...ask, seconds }, book, (n) => load(`shore/${n}.json`)), need = await short(r.plan, async (s) => (await timed(s)).plan);
+  const timed = (seconds) => planOf({ ...ask, seconds }, book, (n) => load(`shore/${n}.json`), railOf), need = await short(r.plan, async (s) => (await timed(s)).plan);
   if (need <= 180 && need && !ask.seconds) Object.assign(r, await timed(need)); else if (need) { console.log('FAST ', q, '→', explain([{ why: 'fast', what: r.plan.seconds, need }], 'ja').map((e) => e.why + e.how).join()); continue; }
   if (r.skipped.length) console.log('      寄れない:', r.skipped.map((s) => s.ja ?? s).join());
   try {

@@ -15,6 +15,7 @@
 | route.js | 二点を海岸かまっすぐで結ぶ | 時刻、地図 |
 | plan.js | 上の三つから、何を見せるかを決める。だめなら理由と直し方 | 画面、時刻の割り振り |
 | fit.js | 頼まれた秒数で飛べるか。だめなら何秒要るか | 画面、通信 |
+| rail.js | 駅を決め、駅と駅の間の線路をたどる | 地図、時刻 |
 | journey.js | リンクから、計画と海の面をそろえる | 画面 |
 | flight.js | この一本の意図。見どころ、高さ、秒数 | 地図、画面 |
 | line.js | 海岸線を、高さに合わせてならす。見どころの周りを回る | 時刻 |
@@ -42,5 +43,6 @@
 - 標高: 国土地理院のデータを加工した mapterhorn-japan-bridge。高さは強調せず、そのまま（1倍）見せる。
 - 海岸線: 地球地図日本 © 国土地理院（[dataofjapan/land](https://github.com/dataofjapan/land) の GeoJSON）を加工。サハリンなどは Natural Earth。`tools/make-coast.py` で作る。
 - 地名: [地名集日本](https://www.gsi.go.jp/kihonjohochousa/gazetteer.html)（国土地理院・海上保安庁）を加工。CSV は [sorami/gazetter-of-japan](https://github.com/sorami/gazetter-of-japan) による。`tools/make-place.py` で作る。
+- 鉄道: [国土数値情報（鉄道データ）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html)（国土交通省、CC BY 4.0）2024年度版を加工。`tools/make-rail.py` で作る。
 - 気象通報: 気象庁ホームページの漁業気象通報（放送原稿）。言葉は変えず、道に関わる所だけを出す。
 - カメラ: [michiyuki](https://github.com/dwg7/michiyuki)（CC0）。地図: MapLibre GL JS（BSD-3-Clause）。

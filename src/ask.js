@@ -1,7 +1,7 @@
 // 頼み: リンクを読み、書かれた意図を取り出す。リンクは、頼みの文そのもの。書き方だけを見て、地名も地図も知らない。
 //   #根室から/知床岬/網走を回って/宗谷岬/稚内まで/海岸線を/40秒で/低く/飛べ
 //   #from-Nemuro/Cape-Shiretoko/around-Abashiri/Cape-Soya/to-Wakkanai/along-the-coast/in-40-seconds/low/fly
-//   #佐渡島を一周/飛べ      #around-Sado-Island/fly
+//   #佐渡島を一周/飛べ      #around-Sado-Island/fly      #札幌から/白老まで/JRで/飛べ      #from-Sapporo/to-Shiraoi/by-JR/fly
 // 決まった言葉のほかは、すべて途中の見どころの名前として読む。最後の「飛べ」(fly)は、途中で切れていない印。
 // おかしな所は、直し方のわかる理由 { why, what } にして返す。
 export const SECONDS = [15, 180];
@@ -13,12 +13,13 @@ function plain(s) {
   return /%([0-9a-f]?)$/i.test(v) || v.includes('\ufffd') ? null : v.normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g, '').trim();
 }
 
-const END = /(飛べ|[/_\s-]fly)[\s/。.!)>\]」*]*$/i;
+const END = /(飛(?:べ|んで|ぶ|びます|びたい)|行(?:け|く|って|きます|きたい|こう)|[/_\s-]fly)[\s/。.!)>\]」*]*$/i;
+// 「飛べ」が本来の形。「札幌から白老までJRで行きます」のように、言ったままの終わり方も読む。
 /** 頼みの言葉。飛べ なら日本語、fly なら英語。わからなければ null。 */
 export const tongue = (hash) => { const m = END.exec(plain(hash) ?? ''); return m ? (/fly/i.test(m[1]) ? 'en' : 'ja') : null; };
 
 // 日本語は、決まった言葉の後で切れるので、「根室から稚内まで、海岸線を40秒で低く飛べ」と続けて書いても読める。
-const PHRASE = /(?<=[^/])(から|まで|を(?:回って|一周)(?:して)?|を(?:見て|見ながら|通って|経て))(?=[^/])|(海岸(?:線)?(?:沿い)?(?:を|に(?:沿って)?)|海沿い(?:を|に)|まっすぐ(?:に)?|(?:JR|鉄道|列車|電車)で|\d+(?:\.\d+)?(?:秒|分)(?:間)?(?:で|かけて)?|低く|高く)/gi;
+const PHRASE = /(?<=[^/])(から|まで|を(?:回って|一周)(?:して)?|を(?:見て|見ながら|通って|経て))(?=[^/])|(海岸(?:線)?(?:沿い)?(?:を|に(?:沿って)?)|海沿い(?:を|に)|まっすぐ(?:に)?|(?:JR|鉄道|列車|電車|汽車|新幹線)(?:で|の線路(?:を|に沿って)|沿いに)|\d+(?:\.\d+)?(?:秒|分)(?:間)?(?:で|かけて)?|低く|高く)/gi;
 const RULES = [
   [/^(.+)から$|^from[\s_-]+(.+)$/i, (a, x) => { a.from = x; }],
   [/^(.+)まで$|^to[\s_-]+(.+)$/i, (a, x) => { a.to = x; }],
@@ -28,7 +29,7 @@ const RULES = [
   [/^まっすぐ(?:に)?$|^(?:straight|direct(?:ly)?)$/i, (a) => { a.along = 'straight'; }],
   [/^(低く|low)$/i, (a) => { a.style = 'low'; }], [/^(高く|high)$/i, (a) => { a.style = 'high'; }],
   [/^(?:in[\s_-]+)?(\d+(?:\.\d+)?)[\s_-]*(秒|分|s|sec(?:ond)?s?|m|min(?:ute)?s?)(?:間)?(?:で|かけて)?$/i, (a, n, unit) => { a.seconds = +n * (/^(分|m)/i.test(unit) ? 60 : 1); if (!(a.seconds >= SECONDS[0] && a.seconds <= SECONDS[1])) a.wrong.push({ why: 'sec?', what: n + unit }); }],
-  [/^(JR|鉄道|列車|電車)で$|^by[\s_-]+(rail|train|JR)$/i, (a, x) => { a.wrong.push({ why: 'rail', what: x }); }],
+  [/^(JR|鉄道|列車|電車|汽車|新幹線)(?:で|の線路(?:を|に沿って)?|沿いに)?$|^(?:by|along)[\s_-]+(?:the[\s_-]+)?(rail(?:way|road)?|train|JR(?:[\s_-]+(?:line|train))?|shinkansen|bullet[\s_-]*train)$/i, (a, x) => { a.along = /^jr/i.test(x) ? 'jr' : /新幹線|shinkansen|bullet/i.test(x) ? 'shinkansen' : 'train'; }],
   [/^(.+)(?:で|に沿って)$|^(?:by|along)[\s_-]+(.+)$/i, (a, x) => { a.wrong.push({ why: 'way?', what: x }); }],
 ];
 
@@ -54,11 +55,12 @@ export function read(hash) {
   return a;
 }
 
+const WAY = { ja: { coast: '海岸線を', jr: 'JRで', train: '鉄道で', shinkansen: '新幹線で' }, en: { coast: 'along-the-coast', jr: 'by-JR', train: 'by-train', shinkansen: 'by-shinkansen' } };
 /** 頼みを、リンクの文に戻す。read の逆。 */
 export function write({ from, to, along, style, seconds, see }, lang) {
   const loop = from === to && along === 'coast', dash = (s) => s.trim().replace(/,?\s+/g, '-'), sights = see.map((s) => (lang === 'ja' ? s.name + (s.act === 'orbit' ? 'を回って' : '') : (s.act === 'orbit' ? 'around-' : '') + dash(s.name)));
   const parts = lang === 'ja'
-    ? [loop ? `${from}を一周` : `${from}から`, ...sights, !loop && `${to}まで`, !loop && along === 'coast' && '海岸線を', seconds && `${seconds}秒で`, { low: '低く', high: '高く' }[style], '飛べ']
-    : [loop ? `around-${dash(from)}` : `from-${dash(from)}`, ...sights, !loop && `to-${dash(to)}`, !loop && along === 'coast' && 'along-the-coast', seconds && `in-${seconds}-seconds`, style, 'fly'];
+    ? [loop ? `${from}を一周` : `${from}から`, ...sights, !loop && `${to}まで`, !loop && WAY.ja[along], seconds && `${seconds}秒で`, { low: '低く', high: '高く' }[style], '飛べ']
+    : [loop ? `around-${dash(from)}` : `from-${dash(from)}`, ...sights, !loop && `to-${dash(to)}`, !loop && WAY.en[along], seconds && `in-${seconds}-seconds`, style, 'fly'];
   return `#${parts.filter(Boolean).join('/')}`;
 }

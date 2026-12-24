@@ -1,7 +1,8 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { read, write, tongue } from '../src/ask.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain, fixes } from '../src/plan.js'; import also from '../src/also.js'; import { short } from '../src/fit.js';
+import { read, write, tongue } from '../src/ask.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain, fixes } from '../src/plan.js'; import also from '../src/also.js'; import { railway } from '../src/rail.js'; import { short } from '../src/fit.js';
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
-const book = gazetteer(load('place.json'), also), plan = async (q) => planOf(read(q), book, (n) => load(`shore/${n}.json`));
+const net = railway(load('rail.json')), railOf = async () => net;
+const book = gazetteer(load('place.json'), also), plan = async (q) => planOf(read(q), book, (n) => load(`shore/${n}.json`), railOf);
 const why = async (q) => { const r = await plan(q); assert.ok(r.wrong, q); for (const l of ['ja', 'en']) for (const e of explain(r.wrong, l)) assert.ok(e.why && e.how); return r.wrong.map((w) => w.why).join(); };
 const ONE = '#from-Nemuro/Cape-Shiretoko/around-Abashiri/Cape-Soya/to-Wakkanai/along-the-coast/in-40-seconds/low/fly', JA = '#根室から/知床岬/網走を回って/宗谷岬/稚内まで/海岸線を/40秒で/低く/飛べ';
 
@@ -46,3 +47,26 @@ test('直し方は、一押しで飛べるリンクにもする', async () => {
   assert.deepEqual(fixes((await plan('#根室から/飛べ')).wrong, 'ja', read('#根室から/飛べ')), []);
 });
 test('列島の縦断でも、間が空かないように見どころを選ぶ', async () => { const { plan: p } = await plan('#稚内から/鹿児島まで/飛べ'); assert.ok(p.sights.length >= 6, p.sights.map((s) => s.name.ja).join()); });
+
+const KM = (a, b) => Math.hypot((a[0] - b[0]) * 111.3 * Math.cos((a[1] * Math.PI) / 180), (a[1] - b[1]) * 111.1), off = (p, at) => Math.min(...p.track.map((q) => KM(q, at)));
+test('合格の一本: 札幌から白老までJRで行きます', async () => {
+  const { plan: p } = await plan('#札幌から白老までJRで行きます'); assert.equal(p.rail, 'jr'); assert.equal(p.sights[0].name.ja + p.sights.at(-1).name.ja, '札幌白老'); assert.ok(p.km > 85 && p.km < 100, p.km);
+  for (const at of [[141.6741, 42.8280], [141.5970, 42.6397]]) assert.ok(off(p, at) < 1.5, at); // 千歳駅、苫小牧駅のあたり
+  for (const q of ['#札幌から/白老まで/JRで/飛べ', '#札幌駅から/白老駅まで/JRで/飛べ', '#札幌市から/白老町まで/JRで/飛べ', '#from-Sapporo/to-Shiraoi/by-JR/fly', '#from-Sapporo-Station/to-Shiraoi/by-JR/fly']) assert.deepEqual((await plan(q)).plan?.track, p.track, q);
+});
+test('線路の頼みは、行き来しても変わらず、切れたら止まる', async () => {
+  for (const q of ['#札幌から/苫小牧/白老まで/JRで/飛べ', '#東京から/新大阪まで/新幹線で/飛べ', '#from-Kyoto/to-Nara/by-train/fly']) { assert.deepEqual(read(write(read(q), tongue(q))), read(q)); for (let n = 2; n < q.length; n++) assert.ok(read(q.slice(0, n)).wrong.length, q.slice(0, n)); }
+  const s = '#札幌から白老までJRで行きます'; for (let n = 2; n < s.length; n++) assert.ok(read(s.slice(0, n)).wrong.length, s.slice(0, n));
+});
+test('線路は、ふつうに乗る道を通り、途中の駅で道筋を選べる', async () => {
+  const passes = async (q, ...at) => { const { plan: p } = await plan(q); assert.ok(p, q); return at.map((a) => off(p, a) < 3); };
+  assert.deepEqual(await passes('#新宿から/松本まで/JRで/飛べ', [138.5689, 35.6669]), [true]);                 // 甲府
+  const OTARU = [140.9937, 43.1977], MURORAN = [141.0337, 42.3459];                                           // 小樽、東室蘭
+  assert.deepEqual(await passes('#札幌から/函館まで/JRで/飛べ', OTARU, MURORAN), [false, true]); assert.deepEqual(await passes('#札幌から/小樽/函館まで/JRで/飛べ', OTARU, MURORAN), [true, false]);
+  assert.deepEqual(await passes('#岡山から/高知まで/JRで/飛べ', [133.8100, 34.4600]), [true]);                  // 瀬戸大橋の北
+});
+test('線路で行けない頼みは、理由と直し方を出して止まる', async () => {
+  for (const [w, q] of [['nostation', '#札幌から/那覇まで/JRで/飛べ'], ['norail', '#札幌から/那覇空港まで/鉄道で/飛べ'], ['many', '#府中から/東京まで/鉄道で/飛べ'], ['way?', '#札幌から/白老まで/室蘭本線で/飛べ'], ['nowhere', '#東京から/東京まで/JRで/飛べ'], ['unknown', '#from-Paris/to-Sapporo/by-JR/fly']]) {
+    assert.equal(await why(q), w, q); const r = await plan(q); for (const { href } of fixes(r.wrong, 'ja', read(q))) assert.ok((await plan(href)).plan, href);
+  }
+});
