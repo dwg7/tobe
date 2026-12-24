@@ -55,7 +55,7 @@ const style = {
   layers: [
     { id: 'base', type: 'background', paint: { 'background-color': SEA } },
     ...['far', 'photo', 'close'].map((id) => ({ id, type: 'raster', source: id, minzoom: id === 'close' ? LOW : 0, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-contrast': 0.06 } })),
-    ...[0.3, 0.4, 0.5, 0.55, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
+    ...[0.5, 0.55, 0.6, 0.6, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
   ],
   terrain: { source: 'dem', exaggeration: flight.exaggeration },
   sky: { 'sky-color': '#5a94cb', 'horizon-color': '#dfeaf0', 'fog-color': '#a9c6da', 'sky-horizon-blend': 0.75, 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.5 },
