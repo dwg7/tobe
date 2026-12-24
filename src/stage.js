@@ -8,8 +8,6 @@ import { larder, inTime } from './tiles.js';
 import { books, sheets, seen } from './album.js';
 import { lens } from './lens.js';
 import { notes } from './note.js';
-import { report as bulletin } from './weather.js';
-import { choose, captionAt, source } from './caption.js';
 import { pick, words } from './words.js';
 
 /** 舞台: 旅(trip)を一つ受け取り、検査し、待ち、飛ばす。
@@ -116,7 +114,6 @@ function veilHorizon(map, pose, ground) {
 }
 
 async function start() {
-  const news = options.has('news') ? bulletin() : Promise.resolve(null); // 気象通報。ふだんは出さない(本人の方針、2026-12-25)。?news を付けたときだけ。飛行は、これを待たない
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // 1. 粗い標高。地図の用意と同時に始める。
   const keys = around(plan.line, COARSE, 12), asked = keys.map((k) => ({ key: `dem/${k}`, need: -1 }));
@@ -166,11 +163,9 @@ async function start() {
   mark('ready'); log.leftAtStart = store.left(); log.atStart = { ...store.count };
 
   // 4. 飛ぶ。
-  const note = notes(made.cues.map((c) => ({ ...c, name: c.name[lang] })), tour.duration); let handle = null, last = 0, clock = 0, caption = () => null;
-  news.then((n) => { if (!n) return; const list = choose(n, (t) => made.eyes[Math.min(made.eyes.length - 1, Math.round(t / made.step))], tour.duration, made.cues.map((c, i) => ({ at: plan.sights[i].at, from: c.from }))); log.caption = list; if (!list.length) return; caption = captionAt(list); $('when').textContent = source(n); document.body.classList.add('news'); }).catch((e) => console.error(e));
+  const note = notes(made.cues.map((c) => ({ ...c, name: c.name[lang] })), tour.duration); let handle = null, last = 0, clock = 0;
   const tell = (t) => {
     const n = note(t), el = $('note'); el.style.opacity = n ? n.seen : 0; if (n && el.textContent !== n.name) el.textContent = n.name;
-    const line = caption(t); $('news').style.opacity = line ? line.seen : 0; if (line && $('said').textContent !== line.text) { $('said').textContent = line.text; $('said').className = line.text.includes(' ') ? 'row' : ''; }
   };
   const frame = (t) => {
     clock = t; trip.show ? trip.show(t, map) : tell(t);

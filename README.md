@@ -32,6 +32,10 @@
 
 くわしい書式と、この形を選んだ理由は [docs/ask.md](docs/ask.md)。
 
+### 気象通報を飛ぶ
+
+**[/tobe/tsuho/](https://dwg7.unopengis.org/tobe/tsuho/)** を開くと、最新の気象通報を、石垣島から稚内まで読み上げの順に飛び回り、最後に天気図を描く。頼みは書かなくてよい。約4分、約90MB。くわしくは [docs/tsuho.md](docs/tsuho.md)。
+
 ### 見ているとき
 
 画面を押すと止まり、もう一度押すと続く。スペースキーでも同じ。端末で「視差効果を減らす」を選んでいると、自動では始まらず、ボタンを押すと飛ぶ。
@@ -44,7 +48,6 @@
 | `?fresh` | 端末に残ったタイルを使わない |
 | `?wait` | 自動で始めない |
 | `?lang=en` | 画面の言葉を英語にする（`ja` なら日本語） |
-| `?news` | 気象通報を字幕に出す |
 
 ## 仕組み
 
@@ -101,10 +104,15 @@ flowchart TD
 | develop.js | 衛星画像の色を、空中写真に寄せる | ほかのすべて |
 | lens.js | 縦長の画面に合わせて、画角を決める | 地図 |
 | note.js | 地名を出す時を決める | 地図 |
-| weather.js | 気象庁の漁業気象通報を読み、地点の行と文に分ける | 地図、時刻、画面 |
-| caption.js | 道に関わる言葉を選び、出す時を決める | 通信、画面 |
 | words.js | 日本語と英語の言葉 | ほかのすべて |
-| app.js | つなぐ。検査し、待ち、飛ばす | |
+| stage.js | 舞台。旅を一つ受け取り、検査し、待ち、飛ばす | 頼みの書き方 |
+| app.js | リンクの旅を、舞台に渡す | |
+| **気象通報（src/tsuho/）** | | |
+| bulletin.js | 気象庁の放送原稿を取り、各地の天気、船舶、漁業気象に分ける | 地図、時刻、画面 |
+| course.js | 各地を、読み上げの順に訪ねる飛び方を決める | 通信、画面 |
+| symbol.js | 日本式の天気記号を描く | 原稿、地図 |
+| chart.js | 天気図を、いつ、どこへ描くかを決めて描く | 通信、原稿の形 |
+| trip.js | 上の四つから、気象通報の旅をそろえる | |
 
 `data/` は、`tools/make-*.py` で作ったデータ。`src/prompt/` は、生成AIに渡す説明の元。
 
@@ -125,7 +133,7 @@ flowchart TD
 - [docs/ask.md](docs/ask.md): リンクの書式
 - [docs/rail.md](docs/rail.md): 線路に沿う頼み
 - [docs/acceptance.md](docs/acceptance.md): 飛び方の受入条件
-- [docs/weather.md](docs/weather.md): 気象通報の字幕
+- [docs/tsuho.md](docs/tsuho.md): 気象通報を飛ぶページ
 - [docs/status.md](docs/status.md): いまの状況、測った数字、残る仕事
 - [docs/michiyuki-prompt.md](docs/michiyuki-prompt.md): michiyuki への改善の提案
 
@@ -136,7 +144,7 @@ flowchart TD
 - 海岸線: 地球地図日本 © 国土地理院（[dataofjapan/land](https://github.com/dataofjapan/land) の GeoJSON）を加工。サハリンなどは Natural Earth。`tools/make-coast.py` で作る。
 - 地名: [地名集日本](https://www.gsi.go.jp/kihonjohochousa/gazetteer.html)（国土地理院・海上保安庁）を加工。CSV は [sorami/gazetter-of-japan](https://github.com/sorami/gazetter-of-japan) による。`tools/make-place.py` で作る。
 - 鉄道: [国土数値情報（鉄道データ）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html)（国土交通省、CC BY 4.0）2024年度版を加工。`tools/make-rail.py` で作る。
-- 気象通報（`?news` を付けたときだけ）: 気象庁ホームページの漁業気象通報（放送原稿）。言葉は変えず、道に関わる所だけを出す。
+- 気象通報（/tsuho/）: [気象庁 漁業気象通報（放送原稿）](https://www.data.jma.go.jp/yoho/gyogyou/)を加工して天気図に描く。言葉は変えない。天気図の陸は Natural Earth（`tools/make-chart.py`）。
 - カメラ: [michiyuki](https://github.com/dwg7/michiyuki)（CC0）。地図: MapLibre GL JS（BSD-3-Clause）。
 
 ## ライセンス
@@ -145,7 +153,7 @@ tobe のために書いたコードと文書は [CC0 1.0](LICENSE)。許しを�
 
 次のものは CC0 の対象外で、それぞれの提供元の条件に従う。
 
-- 上の「出典」にあるデータと、それを加工して入れてあるもの: `data/`、`src/coast.json`、`src/station.json`、試験用の気象通報の原稿（`test/`）。鉄道の `data/rail.json` は CC BY 4.0 で、出典の記載が要る。
+- 上の「出典」にあるデータと、それを加工して入れてあるもの: `data/`、`src/coast.json`、`src/tsuho/station.json`、試験用の気象通報の原稿（`test/`）。鉄道の `data/rail.json` は CC BY 4.0 で、出典の記載が要る。
 - 飛ぶときに読み込む写真と標高のタイル、気象通報。
 - 外部の部品: MapLibre GL JS（BSD-3-Clause）。`vendor/michiyuki.js` は、もとから CC0。
 

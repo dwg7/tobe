@@ -2,5 +2,6 @@
 #veil h1{white-space:pre-line}
 #mark{position:fixed;left:max(4px,calc(env(safe-area-inset-left) - 12px));bottom:calc(152px + env(safe-area-inset-bottom));width:96px;height:96px;opacity:0;pointer-events:none;filter:drop-shadow(0 0 3px #06192e)}
 .news #note{left:max(100px,calc(env(safe-area-inset-left) + 88px));bottom:calc(172px + env(safe-area-inset-bottom))}
-#news{bottom:auto;top:calc(100dvh - 164px - env(safe-area-inset-bottom));transition:opacity .4s}[data-state=loading] #news,[data-state=stopped] #news{display:none}[data-state=ended] #news{display:block}[data-state=ended] #said{display:none}
-#said.row{font-size:19px;font-weight:600;line-height:1.5}
+#news{position:fixed;left:max(24px,env(safe-area-inset-left));right:calc(92px + env(safe-area-inset-right));max-width:640px;font-size:15px;line-height:1.55;text-shadow:0 0 3px #06192e,0 1px 8px #06192e;pointer-events:none;opacity:0;top:calc(100dvh - 164px - env(safe-area-inset-bottom));transition:opacity .4s}[data-state=loading] #news,[data-state=stopped] #news{display:none}[data-state=ended] #news{display:block}[data-state=ended] #said{display:none}
+#news small{font-size:11px;opacity:.85}
+#said.row{word-break:keep-all;font-size:19px;font-weight:600;line-height:1.5}

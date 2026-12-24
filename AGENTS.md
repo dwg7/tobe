@@ -5,7 +5,7 @@ tobe で作業するAIのための決まりと手順。使い方、仕組み、�
 ## 始める前に
 
 - いまの状況と残る仕事は [docs/status.md](docs/status.md)。
-- 触る所の文書を読む。リンクの書式は [docs/ask.md](docs/ask.md)、鉄道は [docs/rail.md](docs/rail.md)、飛び方は [docs/acceptance.md](docs/acceptance.md)、気象通報は [docs/weather.md](docs/weather.md)。
+- 触る所の文書を読む。リンクの書式は [docs/ask.md](docs/ask.md)、鉄道は [docs/rail.md](docs/rail.md)、飛び方は [docs/acceptance.md](docs/acceptance.md)、気象通報は [docs/tsuho.md](docs/tsuho.md)。
 - 大きな仕事は、目標と受入条件を docs/ に書いてから始める。
 
 ## 変えない決まり
@@ -16,7 +16,7 @@ tobe で作業するAIのための決まりと手順。使い方、仕組み、�
 - **長い移動は高く、見どころは低く近く。** 岬は突端を見せる。慌てて飛んでいる感じにしない。
 - **リンクは頼みの文そのもの。** 座標、高さ、角度、機械の項目名を入れない。最後の「飛べ」（`fly`）は、切れていない印。
 - **勝手に選ばない。** 同じ名前がいくつもある、つながらない、速すぎるときは、理由と直し方を出して止まる。
-- **気象通報は、ふだんの飛行に出さない。**
+- **気象通報は、ふだんの飛行に出さない。** 出すのは /tsuho/ だけ。原稿の言葉は変えない。
 - **日本語と英語の両方で動く。** 画面の言葉、止まる理由、生成AIへの説明は、いつも両方を直す。
 - **[michiyuki](https://github.com/dwg7/michiyuki) など、ほかのリポジトリは変えない。** `vendor/michiyuki.js` は写しなので、手で直さない。改善案は [docs/michiyuki-prompt.md](docs/michiyuki-prompt.md) に書く。
 
@@ -24,7 +24,7 @@ tobe で作業するAIのための決まりと手順。使い方、仕組み、�
 
 - 部品は小さく保ち、README の表の「知らないこと」を守る。計算の部品には、画面も通信も入れない。だから `npm test` は画面なしで通る。
 - コメントと文書は、短い、ふつうの日本語で書く。コミットの題は英語の命令形。
-- 高さや秒数など、目で決めた飛び方の数字は `src/direct.js` に置く。
+- 高さや秒数など、目で決めた飛び方の数字は `src/direct.js`（気象通報は `src/tsuho/course.js`）に置く。
 - データを足すときは、利用条件を確かめ、出典を README と `src/index.html` の両方に書く。`data/` は手で直さず、`tools/make-*.py` で作り直す（shapely が要る。使い方と入力は、各ファイルの先頭）。
 - コードと文書は CC0。データと外部の部品は対象外なので、足したら README の「ライセンス」にも書く。
 - 公開リポジトリなので、鍵や、持ち主の個人の事情を書かない。
