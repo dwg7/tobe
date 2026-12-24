@@ -5,7 +5,7 @@ import { direct } from './direct.js';
 import { compile } from './compile.js';
 import { around, survey } from './ground.js';
 import { larder, inTime } from './tiles.js';
-import { album } from './album.js';
+import { books, sheets } from './album.js';
 import { lens } from './lens.js';
 import { notes } from './note.js';
 import { report as bulletin } from './weather.js';
@@ -26,38 +26,35 @@ const flight = direct(plan);
 const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
 
-const book = album(plan.line);
 const store = larder({
-  photo: { url: book.url },
+  photo: { url: books.photo.url }, north: { url: books.north.url },
   dem: { url: (z, x, y) => `https://stars.optgeo.org/mapterhorn-japan-bridge/${z}/${x}/${y}`, none: 'rgb(128,0,0)' },
 }, { cache: options.has('fresh') ? 'reload' : 'default' }); // ?fresh: 端末に残ったタイルを使わずに測る
 // 写真は現像してから渡す。
 const rooms = [0, 1].map(() => new Worker(new URL(`develop.js${new URL(import.meta.url).search}`, location.href))), jobs = new Map(); let turn = 0;
 for (const w of rooms) w.onmessage = ({ data }) => { const j = jobs.get(data.id); jobs.delete(data.id); data.error ? j.ng(new Error(data.error)) : j.ok(data.out); };
-const develop = (z, parts) => new Promise((ok, ng) => { const id = ++turn; jobs.set(id, { ok, ng }); rooms[id % 2].postMessage({ id, satellite: book.satellite(z), size: book.size, parts }); });
+const develop = (book, z, parts) => new Promise((ok, ng) => { const id = ++turn; jobs.set(id, { ok, ng }); rooms[id % 2].postMessage({ id, satellite: book.satellite(z), size: book.size, parts }); });
 window.tobe.store = store;
 maplibregl.addProtocol('tobe', async ({ url }) => {
   const key = url.slice(7), [kind, z, x, y] = key.split('/');
   if (kind === 'dem') return { data: (await store.serve(key)).slice(0) };
-  return { data: await develop(+z, await Promise.all(book.parts(+z, +x, +y).map((k) => store.serve(k)))) };
+  return { data: await develop(books[kind], +z, await Promise.all(books[kind].parts(+z, +x, +y).map((k) => store.serve(`${kind}/${k}`)))) };
 });
 maplibregl.setWorkerUrl(new URL('maplibre-gl-worker.mjs', location.href).href);
 
 const sea = (i) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: seas[i] } }, maxzoom: 12, tolerance: 0.6 });
-// 写真は3段。far: いつも下にある粗い写真。photo: ふつうの写真。close: 低く飛ぶ見どころだけで足す、細かい写真。
-const photo = (range) => ({ type: 'raster', tiles: ['tobe://photo/{z}/{x}/{y}'], ...range });
 const { fov: FOV, shift: SHIFT, tilt } = lens(innerWidth, innerHeight);
-const LOW = 14 + SHIFT;                                             // 地図の縮尺がこれより大きい間が、低く飛ぶ見どころ
+const prints = sheets(plan.line, SHIFT);                            // 重ねる写真。下から順
 const style = {
   version: 8,
   sources: {
-    far: photo(book.far), photo: photo(book.photo), close: photo(book.close),
+    ...Object.fromEntries(prints.map(({ id, kind, minzoom, maxzoom, tileSize }) => [id, { type: 'raster', tiles: [`tobe://${kind}/{z}/{x}/{y}`], minzoom, maxzoom, tileSize }])),
     dem: { type: 'raster-dem', tiles: ['tobe://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 5, maxzoom: 10 },
     ...Object.fromEntries(seas.map((_, i) => [`sea${i}`, sea(i)])),
   },
   layers: [
     { id: 'base', type: 'background', paint: { 'background-color': SEA } },
-    ...['far', 'photo', 'close'].map((id) => ({ id, type: 'raster', source: id, minzoom: id === 'close' ? LOW : 0, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-contrast': 0.06 } })),
+    ...prints.map(({ id, from = 0, to = 24, seen = 1 }) => ({ id, type: 'raster', source: id, minzoom: from, maxzoom: to, layout: { visibility: 'none' }, paint: { 'raster-opacity': seen, 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-contrast': 0.06 } })),
     ...[0.5, 0.55, 0.6, 0.6, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
   ],
   terrain: { source: 'dem', exaggeration: flight.exaggeration },
@@ -70,19 +67,19 @@ function needs(map, tour) {
   const from = view(tour.sample(0).camera, h);
   for (let t = 0; t <= d; t += 0.1) {
     map.jumpTo(view(tour.sample(t).camera, h));
-    for (const id of ['dem', 'far', 'photo', 'close']) {
-      const s = style.sources[id]; if (id === 'close' && map.getZoom() < LOW) continue;
+    for (const { id, kind = id, from: low = 0, to = 24 } of [{ id: 'dem' }, ...prints]) {
+      const s = style.sources[id], zoom = map.getZoom(); if (zoom < low - 0.05 || zoom >= to + 0.05) continue;
       for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain }))
-        for (const key of id === 'dem' ? [`dem/${c.z}/${c.x}/${c.y}`] : book.parts(c.z, c.x, c.y)) if (!seen.has(key)) seen.set(key, t);
+        for (const k of id === 'dem' ? [`${c.z}/${c.x}/${c.y}`] : books[kind].parts(c.z, c.x, c.y)) if (!seen.has(`${kind}/${k}`)) seen.set(`${kind}/${k}`, t);
     }
   }
   map.jumpTo(from);
   // 地図は、手前の粗いタイルも別に求める。粗い写真は2段上まで、標高は一番上まで足しておく。
-  const early = (key, need) => { if (!(seen.get(key) <= need)) seen.set(key, need); }, coarse = (key) => key.startsWith('photo') && book.coarse(+key.split('/')[1]);
+  const early = (key, need) => { if (!(seen.get(key) <= need)) seen.set(key, need); }, coarse = (key) => { const [kind, z] = key.split('/'); return !!books[kind]?.coarse(+z); };
   for (const [key, need] of [...seen]) {
     const [kind, z, x, y] = key.split('/').map((v, i) => (i ? +v : v));
     if (kind === 'dem') for (let n = 1; z - n >= 5; n++) early(`dem/${z - n}/${x >> n}/${y >> n}`, need);
-    else for (const k of book.above(z, x, y)) early(k, need);
+    else for (const k of books[kind].above(z, x, y)) early(`${kind}/${k}`, need);
   }
   return [...seen].map(([key, t]) => ({ key, need: Math.max(0, t - (coarse(key) ? AHEAD : 0.8)), due: Math.max(0, t - 0.8) })); // 粗い写真は、使う時よりずっと先に取る
 }
@@ -130,7 +127,7 @@ async function start() {
   map.setCenterClampedToGround(false);
   const list = needs(map, tour); log.planned = list.length; mark('planned');
   store.plan(list);
-  for (const id of ['far', 'photo', 'close']) map.setLayoutProperty(id, 'visibility', 'visible'); // 道が決まるまで、写真を取りに行かせない
+  for (const { id } of prints) map.setLayoutProperty(id, 'visibility', 'visible'); // 道が決まるまで、写真を取りに行かせない
   const began = now(), got0 = store.count.got;
   let ready = false;
   while (!ready) {
