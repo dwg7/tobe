@@ -51,7 +51,7 @@ const style = {
   layers: [
     { id: 'base', type: 'background', paint: { 'background-color': SEA } },
     ...['far', 'photo', 'close'].map((id) => ({ id, type: 'raster', source: id, minzoom: id === 'close' ? LOW : 0, layout: { visibility: 'none' }, paint: { 'raster-fade-duration': 0, 'raster-saturation': 0.1, 'raster-contrast': 0.06 } })),
-    ...[0.82, 0.3, 0.35, 0.45, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
+    ...[0.3, 0.4, 0.5, 0.55, 0.6, 1].map((o, i) => ({ id: `sea${i}`, type: 'fill', source: `sea${i}`, paint: { 'fill-color': SEA, 'fill-opacity': o, 'fill-antialias': false } })),
   ],
   terrain: { source: 'dem', exaggeration: flight.exaggeration },
   sky: { 'sky-color': '#5a94cb', 'horizon-color': '#dfeaf0', 'fog-color': '#a9c6da', 'sky-horizon-blend': 0.75, 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.5 },
@@ -72,6 +72,12 @@ function needs(map, tour) {
     }
   }
   map.jumpTo(from);
+  // 地図は、手前の粗いタイルも別に求める。粗い写真は2段上まで、標高は一番上まで足しておく。
+  for (const key of [...seen.keys()]) {
+    const [kind, z, x, y] = key.split('/').map((v, i) => (i ? +v : v));
+    if (kind === 'dem') for (let n = 1; z - n >= 5; n++) seen.set(`dem/${z - n}/${x >> n}/${y >> n}`, 0);
+    else if (z === FAR) for (const k of made9(7, x >> 2, y >> 2)) if (!seen.has(k)) seen.set(k, 0);
+  }
   return [...seen].map(([key, need]) => ({ key, need: Math.max(0, need - 0.8) }));
 }
 const shift = (v) => ({ ...v, zoom: v.zoom + SHIFT }), view = (camera, h) => shift(mapViewOf(camera, h, 85));
