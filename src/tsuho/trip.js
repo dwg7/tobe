@@ -6,7 +6,7 @@ import { light } from '../album.js';
 import { timing, rise, cover, draw, saying } from './chart.js';
 import { symbol, drawable } from './symbol.js';
 
-const SAY = { title: ([y, m, d]) => `気象通報\n${y}年${m}月${d}日 正午`, when: ([, m, d]) => `気象庁発表 ${m}月${d}日正午の気象通報`, none: '気象通報を取れませんでした。', odd: '気象通報を読めませんでした。', again: '電波のよい所で、もう一度開いてください。', later: '原稿の形が変わったのかもしれません。' };
+const SAY = { title: ([y, m, d]) => `気象通報ツアー\n${y}年${m}月${d}日 正午の気象通報から`, when: ([, m, d]) => `${m}月${d}日正午の気象通報（気象庁）を加工して作成`, none: '気象通報を取れませんでした。', odd: '気象通報を読めませんでした。', again: '電波のよい所で、もう一度開いてください。', later: '原稿の形が変わったのかもしれません。' };
 const LEAD = 1.3, TAIL = 0.9, FADE = 0.35;                  // 地点の言葉を、低くなる何秒前から、離れて何秒後まで出すか
 const NOW = { duration: 0 };
 const LAND = '#2b5a80', PAPER = '#0d2f52', GRID = '#ffffff2e';

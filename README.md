@@ -32,7 +32,7 @@
 
 くわしい書式と、この形を選んだ理由は [docs/ask.md](docs/ask.md)。
 
-### 気象通報を飛ぶ
+### 気象通報ツアー
 
 **[/tobe/tsuho/](https://dwg7.unopengis.org/tobe/tsuho/)** を開くと、最新の気象通報を、石垣島から稚内まで読み上げの順に飛び回り、最後に天気図を描く。頼みは書かなくてよい。約4分、約90MB。くわしくは [docs/tsuho.md](docs/tsuho.md)。
 
@@ -133,7 +133,7 @@ flowchart TD
 - [docs/ask.md](docs/ask.md): リンクの書式
 - [docs/rail.md](docs/rail.md): 線路に沿う頼み
 - [docs/acceptance.md](docs/acceptance.md): 飛び方の受入条件
-- [docs/tsuho.md](docs/tsuho.md): 気象通報を飛ぶページ
+- [docs/tsuho.md](docs/tsuho.md): 気象通報ツアー
 - [docs/status.md](docs/status.md): いまの状況、測った数字、残る仕事
 - [docs/michiyuki-prompt.md](docs/michiyuki-prompt.md): michiyuki への改善の提案
 
