@@ -54,7 +54,7 @@ def steps(points, start=(0, 0)):
     return out
 edge = []
 for (a, b, k), (n, m, path) in sorted(best.items()):
-    q = [E4(c) for c in LineString(path).simplify(0.0004).coords]
+    q = [E4(c) for c in LineString(path).simplify(0.00012).coords]
     edge.append([a, b, k, int(m), steps(q[1:-1], q[0])])
 
 shapes = [(f['properties'], shape(f['geometry'])) for f in prefs]; tree = STRtree([g for _, g in shapes])
