@@ -25,6 +25,7 @@ const rooms = [0, 1].map(() => new Worker(new URL(`develop.js${new URL(import.me
 for (const w of rooms) w.onmessage = ({ data }) => { const j = jobs.get(data.id); jobs.delete(data.id); data.error ? j.ng(new Error(data.error)) : j.ok(data.out); };
 const develop = (z, parts) => new Promise((ok, ng) => { const id = ++turn; jobs.set(id, { ok, ng }); rooms[id % 2].postMessage({ id, z, parts }); });
 const made9 = (z, x, y) => { const n = 2 ** Math.max(0, FAR - z); return Array.from({ length: n * n }, (_, i) => `photo/${Math.max(z, FAR)}/${x * n + (i % n)}/${y * n + Math.floor(i / n)}`); };
+window.tobe.store = store;
 maplibregl.addProtocol('tobe', async ({ url }) => {
   const key = url.slice(7), [kind, z, x, y] = key.split('/');
   if (kind === 'dem') return { data: (await store.serve(key)).slice(0) };
@@ -134,7 +135,7 @@ async function start() {
   // ?info を付けると、飛び終えた後に数字を出す(実機で確かめるため)。
   const report = () => {
     const f = log.frames.filter(([, ms]) => ms < 2000).map(([, ms]) => ms).sort((a, b) => a - b), at = (p) => f[Math.floor(f.length * p)] ?? 0;
-    log.sum = { wait_s: log.marks.ready / 1000, fps: Math.round(1000 / at(0.5)), slow5_ms: at(0.95), over50ms: f.filter((x) => x > 50).length, frames: f.length, tiles: log.planned, slipped: store.slipped(log.t0, 0.8), slipped_at: store.slipTimes(log.t0, 0.8), failed: store.count.failed, MB: +(store.count.bytes / 1e6).toFixed(1), clearance_m: log.clearance, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}` };
+    log.sum = { wait_s: log.marks.ready / 1000, fps: Math.round(1000 / at(0.5)), slow5_ms: at(0.95), over50ms: f.filter((x) => x > 50).length, frames: f.length, tiles: log.planned, slipped: store.slipped(log.t0, 0.8), slipped_at: store.slipTimes(log.t0, 0.8), unplanned: store.count.unplanned, failed: store.count.failed, MB: +(store.count.bytes / 1e6).toFixed(1), clearance_m: log.clearance, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}` };
     if (options.has('info')) { $('info').hidden = false; $('info').textContent = Object.entries(log.sum).map(([k, v]) => `${k} ${v}`).join('\n'); }
   };
   const fly = () => { log.t0 ??= now(); state('flying'); handle = playShots(staged(map), tour.script, { groundAt: ground, ignoreInput: () => true, onFrame: frame, onEnd: (r) => { if (r === 'done') { state('ended'); log.after ??= { ...store.count }; mark('done'); report(); } } }); };

@@ -3,7 +3,7 @@ const blank = (color) => { let p; return () => (p ??= new Promise((r) => { const
 
 /** sources: { 名前: { url, none } }。none: 配信元に絵がない所(404)で代わりに使う色。なければ null を返す。 */
 export function larder(sources, { lanes = 32, cache = 'default' } = {}) {
-  const have = new Map(), queue = [], count = { got: 0, bytes: 0, failed: 0, none: 0, late: 0, unplanned: 0 };
+  const strays = [], have = new Map(), queue = [], count = { got: 0, bytes: 0, failed: 0, none: 0, late: 0, unplanned: 0 };
   const empty = Object.fromEntries(Object.entries(sources).filter(([, s]) => s.none).map(([k, s]) => [k, blank(s.none)]));
   let busy = 0;
   const fetchOne = async (item) => {
@@ -30,22 +30,22 @@ export function larder(sources, { lanes = 32, cache = 'default' } = {}) {
     return it;
   };
   return {
-    count,
+    count, strays,
     get: (key) => want(key).data,
     /** [{ key, need(秒) }] を、使う順に取り始める。 */
     plan(list) { for (const { key, need } of list) want(key, need); queue.sort((a, b) => a.need - b.need); pump(); },
     /** 地図からの求め。手元になければ、いちばん先に取る。 */
     async serve(key) {
       const known = have.has(key), it = want(key);
-      if (!known) count.unplanned++;
+      if (!known) { count.unplanned++; it.stray = true; strays.push(key); }
       if (!it.done) { count.late++; if (!it.started) { const i = queue.indexOf(it); queue.splice(i, 1); queue.unshift(it); pump(); } }
       return it.data;
     },
     /** まだの枚数。before 秒までに使うものだけ数える。 */
     left: (before = Infinity) => { let n = 0; for (const it of have.values()) if (!it.done && it.need <= before) n++; return n; },
     /** began(ms)に飛び始めて、使う時(need + slack 秒)に間に合わなかった枚数。 */
-    slipped: (began, slack) => [...have.values()].filter((it) => it.need >= 0 && !(it.at <= began + (it.need + slack) * 1000)).length,
-    slipTimes: (began, slack) => { const n = {}; for (const it of have.values()) if (it.need >= 0 && !(it.at <= began + (it.need + slack) * 1000)) { const k = Math.floor((it.need + slack) / 5) * 5; n[k] = (n[k] ?? 0) + 1; } return Object.entries(n).map(([k, v]) => `${k}s:${v}`).join(' '); },
+    slipped: (began, slack) => [...have.values()].filter((it) => !it.stray && it.need >= 0 && !(it.at <= began + (it.need + slack) * 1000)).length,
+    slipTimes: (began, slack) => { const n = {}; for (const it of have.values()) if (!it.stray && it.need >= 0 && !(it.at <= began + (it.need + slack) * 1000)) { const k = Math.floor((it.need + slack) / 5) * 5; n[k] = (n[k] ?? 0) + 1; } return Object.entries(n).map(([k, v]) => `${k}s:${v}`).join(' '); },
     waiting: () => [...have.values()].filter((it) => !it.done).sort((a, b) => a.need - b.need),
   };
 }
