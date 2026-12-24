@@ -1,6 +1,6 @@
 // test/tsuho/1223.txt は、2026-12-23 正午の原稿(船舶の報告と海域の段落を一部省いた)。fronts.txt は 12-20 の漁業気象からの抜粋。出典: 気象庁。
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
-import { parse } from '../src/tsuho/bulletin.js'; import { visits, course } from '../src/tsuho/course.js'; import { timing } from '../src/tsuho/chart.js'; import { compile } from '../src/compile.js'; import { drawable } from '../src/tsuho/symbol.js';
+import { parse } from '../src/tsuho/bulletin.js'; import { visits, course } from '../src/tsuho/course.js'; import { timing, swirl, seasIn } from '../src/tsuho/chart.js'; import { reading, degrees } from '../src/tsuho/speech.js'; import { eye, leeward } from '../src/tsuho/air.js'; import { compile } from '../src/compile.js'; import { drawable } from '../src/tsuho/symbol.js';
 import station from '../src/tsuho/station.json' with { type: 'json' };
 const open = (f) => readFileSync(new URL(`tsuho/${f}`, import.meta.url), 'utf8'), text = open('1223.txt'), made = parse(text), bare = (s) => s.replace(/\s/g, '');
 const list = visits(made.rows), flight = course(list), m = compile(flight, flight.line, () => 0), chart = timing(made.news);
@@ -26,3 +26,18 @@ test('漁業気象: 言葉を変えず、読める長さだけ出し、低気圧
   const all = chart.marks.map((x) => x.item); assert.equal(all.flatMap((x) => x.systems).length, 9); assert.equal(all.flatMap((x) => x.fronts).length, 2); assert.equal(all.filter((x) => x.isobar).length, 1); assert.ok(chart.seconds < 75);
 });
 test('知らない天気は、推測で描かない', () => { assert.ok(drawable('にわか雪')); assert.ok(!drawable('砂じんあらし')); });
+test('読み上げ: どの地点も読め、言葉の順が画面と同じで、読み違えやすい所はかなにする', () => {
+  for (const r of made.rows) { const { text: s, need, words } = reading(r); assert.ok(need > 2 && need < 12, r.name); assert.equal(words.map((w) => w.text).join(' '), r.text); assert.ok(words.every((w, i) => w.at > (i ? words[i - 1].at : 0) && w.at < 1)); assert.ok(!/ｈＰａ|hPa|ー\d/.test(s), s); }
+  const say = (n) => reading(made.rows.find((r) => r.name === n)).text; assert.equal(say('厳原'), 'いづはらでは、ほくとうの風、風力1、くもり、29ヘクトパスカル、12度。'); assert.equal(say('富士山'), '富士山では、気温マイナス15度。'); assert.equal(say('ハバロフスク'), 'ハバロフスクでは、風弱く、くもり、25ヘクトパスカル、マイナス10度。');
+  for (const n of ['名瀬', '福江', '厳原', '西郷', '潮岬', '相川']) assert.match(station[n].yomi, /^[ぁ-ん]+$/); assert.equal(degrees({ text: '気温ー１５度' }), -15); assert.equal(degrees({ text: '気温不明' }), null);
+});
+test('風は、吹いて来る方位から風下へ流れ、画面でも逆にならない', () => {
+  const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9)); near(leeward(0), [0, -1]); near(leeward(270), [1, 0]); near(leeward(90), [-1, 0]); // 北風は南へ、西風は東へ
+  const see = eye({ lng: 140, lat: 35, alt: 2000, bearing: 0, pitch: 70 }, [140, 35.05], 40, 400, 800), a = see([0, 0, 0]), [x] = leeward(270), b = see([x, 0, 0]); assert.ok(b[0] > a[0]); assert.ok(Math.abs(a[0] - 200) < 1e-6); // 北を見ていれば、西風は左から右へ
+});
+test('低気圧は左回りに吹き込み、高気圧は右回りに吹き出す。進む向きも読む', () => {
+  const turn = (k) => { const [a, b] = [swirl(k, 0.4, 0, 50), swirl(k, 0.45, 0, 50)]; return [a[0] * b[1] - a[1] * b[0], Math.hypot(...b) - Math.hypot(...a)]; }, [low, high] = [turn('low'), turn('high')]; // 画面は下が正なので、負が左回り
+  assert.ok(low[0] < 0 && low[1] < 0); assert.ok(high[0] > 0 && high[1] > 0);
+  const [a] = parse(open('fronts.txt')).news; assert.deepEqual(a.systems.map((s) => s.move), [{ to: 45, kmh: 20 }, { to: 67.5, kmh: 45 }]);
+  assert.deepEqual(seasIn('日本海では'), ['日本海北部', '日本海中部', '日本海西部']); assert.deepEqual(seasIn('日本海西部では'), ['日本海西部']);
+});

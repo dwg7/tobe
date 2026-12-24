@@ -40,7 +40,7 @@ function frontsOf(p) {
   return out.filter((f) => f.line.length > 1);
 }
 /** 一段落の中の低気圧と高気圧。 */
-const systemsOf = (p) => [...p.matchAll(new RegExp(`(?:${PLACE.source})には、([０-９]+)ｈＰａの([^。、]*?)(低気圧|高気圧|台風[^、。]*?)があって`, 'g'))].map((m) => ({ at: placeOf(m), hPa: m[7], kind: m[9] === '高気圧' ? 'high' : 'low', name: m[9] }));
+const systemsOf = (p) => [...p.matchAll(new RegExp(`(?:${PLACE.source})には、([０-９]+)ｈＰａの([^。、]*?)(低気圧|高気圧|台風[^、。]*?)があって(?:、(?:([東西南北]+)へ(?:毎時)?([０-９]+)キロ)?)?`, 'g'))].map((m) => ({ at: placeOf(m), hPa: m[7], kind: m[9] === '高気圧' ? 'high' : 'low', name: m[9], move: WINDS.includes(m[10]) ? { to: WINDS.indexOf(m[10]) * 22.5, kmh: digits(m[11]) } : null }));
 
 /**
  * 原稿の全文から { date: [年, 月, 日], rows, ships, news }。読めなければ null。

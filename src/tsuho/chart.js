@@ -8,6 +8,10 @@ const SPEED = 9, LEAST = 3.5, GAP = 0.5, BRIEF = 0.7, FADE = 0.4; // 1秒の字�
 const BUDGET = 34, LONG = 70, JAPAN = [138, 37], NEAR = 2200; // 文を読む秒数の合計、文の長さの上限(縮めない)、日本からの近さ km
 const HARD = /着氷|霧|しけ|強い風/, SEA = /オホーツク海|日本海|日本の|三陸|関東|東海道|四国沖|東シナ海|沖縄|千島近海|北海道/;
 const INK = { high: '#8fd0ff', low: '#ffa08c', warm: '#ff8f7d', cold: '#7fbcff', joined: '#d3a2ff' };
+// 地名だけで書かれた海域の、およその中心と半径 km。いま読んでいる間、海を光らせる。範囲を示すものではない。
+const SEAS = { オホーツク海: [146, 47.5, 480], 日本海北部: [139, 43.5, 360], 日本海中部: [136.5, 39.5, 300], 日本海西部: [132, 37, 300], 千島近海: [149, 45.5, 320], 北海道の東: [147.5, 42.5, 280], 三陸沖: [143, 39.5, 220], 関東の東: [143, 36, 250], 関東の南東: [142, 34, 250], 東海道沖: [137.5, 33.8, 220], 四国沖: [133.5, 32, 220], 九州の南: [130, 30, 250], 日本の南: [137, 30, 480], 瀬戸内海: [133.3, 34.2, 180], 東シナ海: [127, 29.5, 480], 沖縄近海: [127.8, 26.3, 250] };
+/** 文に出てくる海域。ただの「日本海」は、北部、中部、西部のすべて。 */
+export const seasIn = (text) => Object.keys(SEAS).filter((k) => text.includes(k) || (/^日本海/.test(k) && /日本海(?![北中西]部)/.test(text)));
 const FACE = '"Hiragino Sans","Noto Sans JP",sans-serif';
 const km = (a, b) => Math.hypot((a[0] - b[0]) * 111.3 * Math.cos(((a[1] + b[1]) * Math.PI) / 360), (a[1] - b[1]) * 111.1);
 const ease = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); }, mix = (a, b, f) => a + (b - a) * f;
@@ -58,11 +62,23 @@ function front(g, { kind, line }, at, k) {
 
 function text(g, s, x, y, size, ink, weight = 600) { g.font = `${weight} ${size}px ${FACE}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineWidth = 3; g.strokeStyle = '#0d2f52'; g.lineJoin = 'round'; g.strokeText(s, x, y); g.fillStyle = ink; g.fillText(s, x, y); }
 
-/** 上がり始めて t 秒の天気図を描く。g: 2D の描画先(画面の大きさ)。at([経度, 緯度]): 画面の位置。 */
-export function draw(g, t, { rows, ships }, marks, at) {
+/** 渦の筋の一点。北半球では、低気圧は左回りに吹き込み、高気圧は右回りに吹き出す。age: 0から1。返り値は中心からの [右, 下]。 */
+export const swirl = (kind, age, turn, r) => { const low = kind === 'low', d = r * (low ? 1 - 0.78 * age : 0.24 + 0.76 * age), a = turn + (low ? -1 : 1) * 2.1 * age; return [d * Math.cos(a), d * Math.sin(a)]; };
+function spin(g, x, y, kind, k, air, r) {
+  g.strokeStyle = INK[kind]; g.lineWidth = 1.7; g.lineCap = 'round';
+  for (let i = 0; i < 30; i++) { const life = (((i * 0.618 + air * (0.2 + 0.05 * (i % 3))) % 1) + 1) % 1, turn = i * 2.4; g.globalAlpha = k * 0.85 * Math.sin(Math.PI * life); g.beginPath(); for (let j = 0; j <= 5; j++) { const [dx, dy] = swirl(kind, Math.max(0, life - 0.14 + 0.028 * j), turn, r); j ? g.lineTo(x + dx, y + dy) : g.moveTo(x + dx, y + dy); } g.stroke(); }
+  g.globalAlpha = 1;
+}
+/** 進む向きと速さの矢印。長さは速さ。この先に着く所を示すものではない。 */
+function arrow(g, x, y, { to, kmh }, ink, k) { const a = (to * Math.PI) / 180, l = (16 + 0.7 * kmh) * k; g.save(); g.translate(x + 25 * Math.sin(a), y - 25 * Math.cos(a)); g.rotate(a); g.globalAlpha = k; g.strokeStyle = g.fillStyle = ink; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -l); g.stroke(); g.beginPath(); g.moveTo(-6, -l); g.lineTo(0, -l - 10); g.lineTo(6, -l); g.fill(); g.restore(); }
+
+/** 上がり始めて t 秒の天気図を描く。air: 渦が流れた秒。g: 2D の描画先(画面の大きさ)。at([経度, 緯度]): 画面の位置。 */
+export function draw(g, t, { rows, ships }, marks, at, air = 0) {
   const spots = [...rows.map((r) => ({ ...r, at: station[r.name]?.at })), ...ships].filter((s) => s.at && drawable(s.sky) && s.sky);
   const shown = ease((t - RISE * 0.72) / 1.2); if (!shown) return;
   const some = (from, long = 0.6) => ease((t - from) / long), px = at([140, 35])[0] - at([139, 35])[0], size = Math.min(5, Math.max(3.1, px * 0.24));
+  const now = ({ from, said }) => (said ? some(from, 0.8) * (1 - some(from + said - 0.2, 0.7)) : 0); // いま読んでいるもの
+  for (const m of marks) if (HARD.test(m.item.text) && now(m)) for (const name of seasIn(m.item.text)) { const [lng, lat, r] = SEAS[name], [x, y] = at([lng, lat]), far = Math.abs(at([lng, lat + r / 111])[1] - y), s = g.createRadialGradient(x, y, 0, x, y, far), ink = /霧/.test(m.item.text) ? '236,240,242' : /着氷/.test(m.item.text) ? '150,226,255' : '255,214,120'; s.addColorStop(0, `rgba(${ink},.62)`); s.addColorStop(0.6, `rgba(${ink},.4)`); s.addColorStop(1, `rgba(${ink},0)`); g.globalAlpha = now(m) * (0.9 + 0.1 * Math.sin(air * 1.2)); g.fillStyle = s; g.beginPath(); g.arc(x, y, far, 0, 2 * Math.PI); g.fill(); g.globalAlpha = 1; }
   // 等圧線、前線、各地の記号、低気圧と高気圧の順に重ねる。
   for (const { from, item } of marks) if (item.isobar && t > from) {
     const p = curve(item.isobar.line, 14).map(at), n = Math.max(2, Math.ceil(p.length * some(from, 1.3))); g.strokeStyle = '#ffffffd0'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.beginPath(); p.slice(0, n).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
@@ -72,7 +88,8 @@ export function draw(g, t, { rows, ships }, marks, at) {
   g.globalAlpha = shown * mix(1, 0.75, some(RISE + LOOK, 3)); for (const s of spots) { const [x, y] = at(s.at); symbol(g, x, y, size, s); } g.globalAlpha = 1;
   for (const { from, item, said } of marks) if (t > from) item.systems.forEach((s, i) => {
     const [x, y] = at(s.at), k = some(from + 0.3 * i, 0.5); g.globalAlpha = k;
-    if (said && !i && t < from + said + GAP) { g.strokeStyle = INK[s.kind]; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 21 + 4 * Math.sin((t - from) * 4), 0, 2 * Math.PI); g.stroke(); } // いま読んでいるもの
+    const read = i ? 0 : now({ from, said }); spin(g, x, y, s.kind, k * (0.32 + 0.68 * read), air, 34 + 20 * read); g.globalAlpha = k; // どれも静かに回り、読んでいるものは大きく回る
+    if (read && s.move) { arrow(g, x, y, s.move, INK[s.kind], read); g.globalAlpha = k; }
     text(g, s.kind === 'high' ? '高' : s.name === '低気圧' ? '低' : '台', x, y - 4, 21, INK[s.kind], 700); text(g, s.hPa, x, y + 12, 10, '#fff'); g.globalAlpha = 1;
   });
 }
