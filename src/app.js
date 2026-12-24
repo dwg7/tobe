@@ -1,5 +1,6 @@
 import * as maplibregl from 'maplibre-gl';
 import { compileTour, mapViewOf, playShots } from '../vendor/michiyuki.js';
+import { tongue } from './ask.js';
 import { journey } from './journey.js';
 import { direct } from './direct.js';
 import { compile } from './compile.js';
@@ -14,11 +15,12 @@ import { pick, words } from './words.js';
 
 const $ = (id) => document.getElementById(id), now = () => performance.now(), opened = now();
 const options = new URLSearchParams(location.search.replace(/&amp;/g, '&'));
-const lang = pick(options.get('lang'), navigator.language), say = words(lang);
+addEventListener('hashchange', () => location.reload());                 // 頼みが変わったら、初めから
+const lang = pick(options.get('lang') ?? tongue(location.hash), navigator.language), say = words(lang);
 document.documentElement.lang = lang; $('make').textContent = say.make; $('make').href = `ask/?lang=${lang}`;
 const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').textContent = why; $('how').textContent = how; };
 // 0. 頼みを読み、何を見せるかを決める。飛べない頼みなら、ここで理由を出して止まる。
-const trip = await journey(location.search, lang, (title) => { document.title = $('ask').textContent = title; }).catch((e) => { console.error(e); return { stop: { why: say.map, how: say.again } }; });
+const trip = await journey(location, lang, (title) => { document.title = $('ask').textContent = title; }).catch((e) => { console.error(e); return { stop: { why: say.map, how: say.again } }; });
 if (trip.stop) { $('ask').textContent = ''; stop(trip.stop.why, trip.stop.how); $('fix').append(...(trip.stop.fixes ?? []).map(({ label, href }) => Object.assign(document.createElement('a'), { textContent: label, href }))); await new Promise(() => {}); }
 const { plan, sea: seas } = trip; $('left').textContent = trip.left;
 const SEA = '#16405f', COARSE = 8, PATIENCE = 6000, AHEAD = 12, GIVE_UP = 20000;

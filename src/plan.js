@@ -1,4 +1,5 @@
 // 計画: 頼みの地名を場所に、道を線に直す。飛べない頼みは、理由と直し方にして返す(画面も時刻の割り振りも知らない)。
+import { write } from './ask.js';
 import { labelOf } from './place.js';
 import { coastal, direct } from './route.js';
 const same = (a, b) => a.id === b.id || a.ja === b.ja && a.pref === b.pref;
@@ -10,7 +11,7 @@ export async function planOf(ask, book, shoreOf) {
   const ends = { from: ask.from && book.find(ask.from, coast ? beach : undefined), to: ask.to && book.find(ask.to, coast ? beach : undefined) };
   // 片方が決まっていれば、もう片方は、同じ島にあるほうを選ぶ。
   if (coast) for (const [a, b] of [['from', 'to'], ['to', 'from']]) if (ends[a]?.place && ends[b]?.many) { const isle = book.find(ask[b], (p) => beach(p) && p.shore === ends[a].place.shore); if (isle.place) ends[b] = isle; }
-  for (const k of ['from', 'to']) if (ends[k] && !ends[k].place) put(k, ask[k], ends[k]);
+  for (const k of ask.from === ask.to ? ['from'] : ['from', 'to']) if (ends[k] && !ends[k].place) put(k, ask[k], ends[k]);
   const from = ends.from?.place, to = ends.to?.place;
   if (from && to) {
     if (coast && from.shore !== to.shore) wrong.push({ why: 'apart', a: from, b: to });
@@ -51,49 +52,49 @@ const score = (p, want, room) => Math.abs(p.along - want) / room + (p.kind === '
 
 
 // 理由と直し方の言葉。
-const list = (l, lang) => l.slice(0, 4).map((p) => labelOf(p, lang)).join(lang === 'ja' ? '、' : ' / ');
 const ROLE = { ja: { from: '出発', to: '到着', see: '見どころ' }, en: { from: 'start', to: 'destination', see: 'sight' } };
 const SAY = {
   ja: {
-    cut: () => ['リンクが、途中で切れているようです。', '最後が end で終わるリンクを、まるごと開いてください。'],
-    garbled: (w) => [`リンクの ${w.what} の字が、壊れています。`, '地名をローマ字で書いたリンクを、もう一度作ってもらってください。'],
-    missing: (w) => [w.what === 'from' ? '出発する所が、書かれていません。' : '着く所が、書かれていません。', `リンクに ${w.what}=地名 を足してください。`],
-    'along?': (w) => [`「${w.what}」に沿う飛び方は、まだありません。`, 'along は coast（海岸）か straight（まっすぐ）です。'],
-    'style?': (w) => [`「${w.what}」という飛び方は、ありません。`, 'style は low（低く）か high（高く）です。'],
-    'sec?': (w) => [`「${w.what}」秒では飛べません。`, 'sec は 15 から 180 までの数にしてください。'],
-    'act?': (w) => [`「${w.what}」という見せ方は、ありません。`, '地名の後に付けられるのは :orbit（回り込む）か :pass（通り過ぎる）です。'],
-    unknown: (w) => [`${ROLE.ja[w.role]}の「${w.what}」が、地名の表に見つかりません。`, w.list.length ? `近い名前: ${list(w.list, 'ja')}` : '市町村、岬、島、湖、山の名前で書いてください。日本の中だけを飛べます。'],
-    many: (w) => [`「${w.what}」は、いくつもあります。`, `どれかを選んで書いてください: ${list(w.list, 'ja')}`],
-    inland: (w) => [`「${w.what}」は、海岸から離れています。`, '海のそばの地名にするか、along=straight にしてください。'],
-    apart: (w) => [`${w.a.name.ja}と${w.b.name.ja}は別の島なので、海岸でつながっていません。`, 'along=straight にすると、まっすぐ飛べます。'],
-    nowhere: () => ['出発と到着が、同じ所です。', '到着を変えるか、島なら along=coast で一周にしてください。'],
-    fast: (w) => [`${w.what}秒では、速すぎて景色が読めません。`, w.need > 180 ? '近い所どうしにしてください。' : `sec=${w.need} 以上にするか、近い所どうしにしてください。`],
+    cut: () => ['リンクが、途中で切れているようです。', '最後が「飛べ」で終わるリンクを、まるごと開いてください。'],
+    garbled: () => ['リンクの字が、途中で壊れています。', 'リンクを、もう一度作ってもらってください。'],
+    old: () => ['このリンクは、前の書き方です。', '「自分のツアーを頼む」から、新しい説明で作り直してください。'],
+    missing: (w) => (w.what === 'from' ? ['出発する所が、書かれていません。', '「根室から」のように足してください。'] : ['着く所が、書かれていません。', '「稚内まで」のように足してください。']),
+    rail: () => ['鉄道に沿う飛び方は、まだありません。', 'いまは、海岸に沿うか、まっすぐ飛べます。'],
+    'way?': (w) => [`「${w.what}」に沿う飛び方は、まだありません。`, '「海岸線を」か「まっすぐ」と書けます。'],
+    'sec?': (w) => [`「${w.what}」では飛べません。`, '15秒から180秒までにしてください。'],
+    unknown: (w) => [`${ROLE.ja[w.role]}の「${w.what}」が、地名の表に見つかりません。`, w.list.length ? 'この中に、行きたい所はありますか。' : '市町村、岬、島、湖、山の名前で書いてください。日本の中だけを飛べます。'],
+    many: (w) => [`「${w.what}」は、いくつもあります。`, 'どれかを選んでください。'],
+    inland: (w) => [`「${w.what}」は、海岸から離れています。`, '海のそばの地名にするか、まっすぐ飛んでください。'],
+    apart: (w) => [`${w.a.name.ja}と${w.b.name.ja}は別の島なので、海岸でつながっていません。`, 'まっすぐなら飛べます。'],
+    nowhere: () => ['出発と到着が、同じ所です。', '到着を変えるか、島なら「〜を一周」と書いてください。'],
+    fast: (w) => [`${w.what}秒では、速すぎて景色が読めません。`, w.need > 180 ? '近い所どうしにしてください。' : `${w.need}秒あれば飛べます。`],
   },
   en: {
-    cut: () => ['This link seems to be cut off.', 'Open the whole link. It should finish with "end".'],
-    garbled: (w) => [`The text for "${w.what}" in this link is damaged.`, 'Ask for the link again, with place names in plain English letters.'],
-    missing: (w) => [w.what === 'from' ? 'This link has no starting place.' : 'This link has no destination.', `Add ${w.what}=place to the link.`],
-    'along?': (w) => [`Flying along "${w.what}" is not available yet.`, 'along can be coast or straight.'],
-    'style?': (w) => [`There is no style called "${w.what}".`, 'style can be low or high.'],
-    'sec?': (w) => [`A flight cannot last "${w.what}" seconds.`, 'sec must be a number from 15 to 180.'],
-    'act?': (w) => [`There is no "${w.what}" way to show a place.`, 'After a place name you can add :orbit or :pass.'],
-    unknown: (w) => [`"${w.what}" (${ROLE.en[w.role]}) is not in the list of place names.`, w.list.length ? `Similar names: ${list(w.list, 'en')}` : 'Use the name of a city, cape, island, lake or mountain in Japan.'],
-    many: (w) => [`There is more than one "${w.what}".`, `Please choose one: ${list(w.list, 'en')}`],
-    inland: (w) => [`"${w.what}" is far from the coast.`, 'Choose a place by the sea, or use along=straight.'],
-    apart: (w) => [`${w.a.name.en} and ${w.b.name.en} are on different islands, so no coast connects them.`, 'Use along=straight to fly directly.'],
-    nowhere: () => ['The start and the destination are the same place.', 'Change the destination, or use along=coast to go around an island.'],
-    fast: (w) => [`${w.what} seconds is too fast to see anything.`, w.need > 180 ? 'Choose places closer together.' : `Use sec=${w.need} or more, or choose places closer together.`],
+    cut: () => ['This link seems to be cut off.', 'Open the whole link. It should finish with "fly".'],
+    garbled: () => ['The text of this link is damaged.', 'Ask for the link again.'],
+    old: () => ['This link is written in the old form.', 'Use "Make your own" to get the new instructions.'],
+    missing: (w) => (w.what === 'from' ? ['This link has no starting place.', 'Add one, such as "from-Nemuro".'] : ['This link has no destination.', 'Add one, such as "to-Wakkanai".']),
+    rail: () => ['Following a railway is not available yet.', 'For now you can follow the coast or go straight.'],
+    'way?': (w) => [`Flying by "${w.what}" is not available yet.`, 'You can write "along-the-coast" or "straight".'],
+    'sec?': (w) => [`A flight cannot last "${w.what}".`, 'Choose from 15 to 180 seconds.'],
+    unknown: (w) => [`"${w.what}" (${ROLE.en[w.role]}) is not in the list of place names.`, w.list.length ? 'Did you mean one of these?' : 'Use the name of a city, cape, island, lake or mountain in Japan.'],
+    many: (w) => [`There is more than one "${w.what}".`, 'Please choose one.'],
+    inland: (w) => [`"${w.what}" is far from the coast.`, 'Choose a place by the sea, or fly directly.'],
+    apart: (w) => [`${w.a.name.en} and ${w.b.name.en} are on different islands, so no coast connects them.`, 'You can fly directly.'],
+    nowhere: () => ['The start and the destination are the same place.', 'Change the destination, or write "around-" and the name of an island.'],
+    fast: (w) => [`${w.what} seconds is too fast to see anything.`, w.need > 180 ? 'Choose places closer together.' : `It takes ${w.need} seconds.`],
   },
 };
 export const explain = (wrong, lang) => wrong.map((w) => { const [why, how] = SAY[lang][w.why](w); return { why, how }; });
 
 /** 直し方が一つのリンクで済むなら、押せば飛べる形にする。おかしな所が二つ以上あるときは、出さない。 */
-export function fixes(wrong, lang, search) {
+export function fixes(wrong, lang, ask) {
   if (wrong.length !== 1) return [];
-  const [w] = wrong, to = (label, key, value) => { const q = new URLSearchParams(search.replace(/&(amp;)+/g, '&')); q.set(key, value); q.delete('end'); return { label, href: `?${q}&end` }; }, ja = lang === 'ja';
-  if (w.why === 'apart' || w.why === 'inland') return [to(ja ? 'まっすぐ飛ぶ' : 'Fly directly', 'along', 'straight')];
-  if (w.why === 'fast' && w.need <= 180) return [to(ja ? `${w.need}秒で飛ぶ` : `Fly in ${w.need} seconds`, 'sec', w.need)];
-  if (w.why === 'many' || w.why === 'unknown') return w.list.slice(0, 3).map((p) => to(labelOf(p, lang), w.role, labelOf(p, lang)));
+  const [w] = wrong, ja = lang === 'ja', to = (label, change) => ({ label, href: write({ ...ask, ...change }, lang) });
+  if (w.why === 'cut' && ask.from && ask.to) return [to(ja ? 'このまま飛ぶ' : 'Fly anyway', {})];
+  if (['apart', 'inland', 'rail', 'way?'].includes(w.why) && ask.from && ask.to) return [to(ja ? 'まっすぐ飛ぶ' : 'Fly directly', { along: 'straight' })];
+  if (w.why === 'fast' && w.need <= 180) return [to(ja ? `${w.need}秒で飛ぶ` : `Fly in ${w.need} seconds`, { seconds: w.need })];
+  if (w.why === 'many' || w.why === 'unknown') return w.list.slice(0, 3).map((p) => to(labelOf(p, lang), ask.from === ask.to ? { from: labelOf(p, lang), to: labelOf(p, lang) } : { [w.role]: labelOf(p, lang) }));
   return [];
 }
 

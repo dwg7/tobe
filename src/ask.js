@@ -1,32 +1,64 @@
-// 頼み: リンクを読み、書かれた意図を取り出す。書き方だけを見て、地名も地図も知らない。
-//   ?from=Nemuro&to=Wakkanai&along=coast&sec=40&see=Cape+Shiretoko,Abashiri:orbit,Cape+Soya&end
+// 頼み: リンクを読み、書かれた意図を取り出す。リンクは、頼みの文そのもの。書き方だけを見て、地名も地図も知らない。
+//   #根室から/知床岬/網走を回って/宗谷岬/稚内まで/海岸線を/40秒で/低く/飛べ
+//   #from-Nemuro/Cape-Shiretoko/around-Abashiri/Cape-Soya/to-Wakkanai/along-the-coast/in-40-seconds/low/fly
+//   #佐渡島を一周/飛べ      #around-Sado-Island/fly
+// 決まった言葉のほかは、すべて途中の見どころの名前として読む。最後の「飛べ」(fly)は、途中で切れていない印。
 // おかしな所は、直し方のわかる理由 { why, what } にして返す。
 export const SECONDS = [15, 180];
-const ALONG = ['coast', 'straight'], STYLE = ['low', 'high'], ACT = ['auto', 'orbit', 'pass'];
 
 /** % の記号に変わった字を戻す。二重に変わっていても戻す。壊れていれば null。 */
 function plain(s) {
-  let v = s.replace(/\+/g, ' ');
+  let v = s.replace(/&(amp;)+/gi, '&');
   for (let i = 0; i < 3 && /%[0-9a-f]{2}/i.test(v); i++) { try { v = decodeURIComponent(v); } catch { return null; } }
   return /%([0-9a-f]?)$/i.test(v) || v.includes('\ufffd') ? null : v.normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g, '').trim();
 }
 
-/** search: location.search。頼みが書かれていなければ null。 */
-export function read(search) {
-  let q = search.replace(/^[?#]/, '').replace(/&(amp;)+/gi, '&');
-  if (/^[^=&]*%3D/i.test(q)) q = q.replace(/%3D/gi, '=').replace(/%26/g, '&'); // 全体が % の記号に変わったリンク
-  const got = {}, broken = [];
-  for (const part of q.split('&')) { const i = part.indexOf('='), k = (i < 0 ? part : part.slice(0, i)).toLowerCase().trim(); if (!k) continue; const v = i < 0 ? '' : plain(part.slice(i + 1)); if (v === null) broken.push(k); else got[/^end\b/.test(k) ? 'end' : k] = v; }
-  if (!['from', 'to', 'along', 'see', 'sec', 'style'].some((k) => k in got || broken.includes(k))) return null;
+const END = /(飛べ|[/_\s-]fly)[\s/。.!)>\]」*]*$/i;
+/** 頼みの言葉。飛べ なら日本語、fly なら英語。わからなければ null。 */
+export const tongue = (hash) => { const m = END.exec(plain(hash) ?? ''); return m ? (/fly/i.test(m[1]) ? 'en' : 'ja') : null; };
 
-  const wrong = [], add = (why, what) => wrong.push({ why, what });
-  if (!('end' in got)) add('cut');
-  for (const k of broken) add('garbled', k);
-  for (const k of ['from', 'to']) if (!got[k] && !broken.includes(k)) add('missing', k);
-  const choose = (k, list, otherwise) => { const v = (got[k] || otherwise)?.toLowerCase(); if (v && !list.includes(v)) add(`${k}?`, got[k]); return v; };
-  const along = choose('along', ALONG, 'straight'), style = choose('style', STYLE, 'low');
-  let sec = null;
-  if (got.sec) { const m = /^(\d+(?:\.\d+)?)\s*(s|sec|seconds|秒)?$/i.exec(got.sec); sec = m ? +m[1] : NaN; if (!(sec >= SECONDS[0] && sec <= SECONDS[1])) add('sec?', got.sec); }
-  const see = (got.see ?? '').split(/[,、;|]/).map((s) => s.trim()).filter(Boolean).map((s) => { const [, name, act] = /^(.*?)(?::\s*([a-z]*))?$/i.exec(s), a = (act || 'auto').toLowerCase(); if (!ACT.includes(a)) add('act?', act); return { name: name.trim(), act: a }; });
-  return { from: got.from, to: got.to, along, style, seconds: sec, see, lang: got.lang, wrong };
+// 日本語は、決まった言葉の後で切れるので、「根室から稚内まで、海岸線を40秒で低く飛べ」と続けて書いても読める。
+const PHRASE = /(?<=[^/])(から|まで|を(?:回って|一周)(?:して)?|を(?:見て|見ながら|通って|経て))(?=[^/])|(海岸(?:線)?(?:沿い)?(?:を|に(?:沿って)?)|海沿い(?:を|に)|まっすぐ(?:に)?|(?:JR|鉄道|列車|電車)で|\d+(?:\.\d+)?(?:秒|分)(?:間)?(?:で|かけて)?|低く|高く)/gi;
+const RULES = [
+  [/^(.+)から$|^from[\s_-]+(.+)$/i, (a, x) => { a.from = x; }],
+  [/^(.+)まで$|^to[\s_-]+(.+)$/i, (a, x) => { a.to = x; }],
+  [/^(.+?)を?(?:回って|一周)(?:して)?$|^around[\s_-]+(.+)$/i, (a, x) => { a.see.push({ name: x, act: 'orbit' }); }],
+  [/^一周(?:して)?$/, (a) => { const s = a.see.at(-1); if (s) s.act = 'orbit'; }],
+  [/^海(?:岸(?:線)?)?(?:沿い)?(?:を|に(?:沿って)?)?$|^(?:along|by|follow(?:ing)?)?[\s_-]*(?:the[\s_-]+)?(?:coast(?:line)?|sea|shore)$/i, (a) => { a.along = 'coast'; }],
+  [/^まっすぐ(?:に)?$|^(?:straight|direct(?:ly)?)$/i, (a) => { a.along = 'straight'; }],
+  [/^(低く|low)$/i, (a) => { a.style = 'low'; }], [/^(高く|high)$/i, (a) => { a.style = 'high'; }],
+  [/^(?:in[\s_-]+)?(\d+(?:\.\d+)?)[\s_-]*(秒|分|s|sec(?:ond)?s?|m|min(?:ute)?s?)(?:間)?(?:で|かけて)?$/i, (a, n, unit) => { a.seconds = +n * (/^(分|m)/i.test(unit) ? 60 : 1); if (!(a.seconds >= SECONDS[0] && a.seconds <= SECONDS[1])) a.wrong.push({ why: 'sec?', what: n + unit }); }],
+  [/^(JR|鉄道|列車|電車)で$|^by[\s_-]+(rail|train|JR)$/i, (a, x) => { a.wrong.push({ why: 'rail', what: x }); }],
+  [/^(.+)(?:で|に沿って)$|^(?:by|along)[\s_-]+(.+)$/i, (a, x) => { a.wrong.push({ why: 'way?', what: x }); }],
+];
+
+/** hash: location.hash。頼みが書かれていなければ null。 */
+export function read(hash) {
+  const raw = hash.replace(/^#/, ''); if (!raw.trim()) return null;
+  const a = { from: null, to: null, along: null, style: 'low', seconds: null, see: [], wrong: [] }, text = plain(raw);
+  if (text === null) { a.wrong.push({ why: 'garbled' }); return a; }
+  if (!END.test(text)) a.wrong.push({ why: 'cut' });
+  const body = text.replace(END, ''), ja = /[\u3040-\u30ff\u3400-\u9fff]/.test(body);
+  for (const part of (ja ? body.replace(/\s/g, ' ').replace(PHRASE, (m, after) => (after ? `${m}/` : `/${m}/`)) : body).split(/[/、,;]/)) {
+    const s = part.trim().replace(/^[\s_-]+|[\s_-]+$/g, ''); if (!s) continue;
+    const hit = RULES.map(([re, act]) => [re.exec(s), act]).find(([m]) => m);
+    if (hit) hit[1](a, ...hit[0].slice(1).filter((x) => x !== undefined).map((x) => x.trim())); else a.see.push({ name: s.replace(/^(?:past|via|see)[\s_-]+/i, '').replace(/を(?:見て|見ながら|通って|経て)?$|の$/, ''), act: 'auto' });
+  }
+  const spaced = (n) => (/[\u3040-\u30ff\u3400-\u9fff]/.test(n) ? n : n.replace(/[-_]+/g, ' ')); // 英語の名前の - は、空白の代わり
+  for (const k of ['from', 'to']) if (a[k]) a[k] = spaced(a[k]);
+  for (const x of a.see) x.name = spaced(x.name);
+  // 出発も到着もなく、「〜を一周」があれば、その島を一回りする。
+  const loop = !a.from && !a.to && a.see.findIndex((s) => s.act === 'orbit'); if (loop !== false && loop >= 0) { a.from = a.to = a.see[loop].name; a.see.splice(loop, 1); a.along = 'coast'; }
+  a.along ??= 'straight';
+  if (!a.wrong.some((w) => w.why === 'cut')) for (const k of ['from', 'to']) if (!a[k]) a.wrong.push({ why: 'missing', what: k });
+  return a;
+}
+
+/** 頼みを、リンクの文に戻す。read の逆。 */
+export function write({ from, to, along, style, seconds, see }, lang) {
+  const loop = from === to && along === 'coast', dash = (s) => s.trim().replace(/,?\s+/g, '-'), sights = see.map((s) => (lang === 'ja' ? s.name + (s.act === 'orbit' ? 'を回って' : '') : (s.act === 'orbit' ? 'around-' : '') + dash(s.name)));
+  const parts = lang === 'ja'
+    ? [loop ? `${from}を一周` : `${from}から`, ...sights, !loop && `${to}まで`, !loop && along === 'coast' && '海岸線を', seconds && `${seconds}秒で`, style === 'high' && '高く', '飛べ']
+    : [loop ? `around-${dash(from)}` : `from-${dash(from)}`, ...sights, !loop && `to-${dash(to)}`, !loop && along === 'coast' && 'along-the-coast', seconds && `in-${seconds}-seconds`, style === 'high' && 'high', 'fly'];
+  return `#${parts.filter(Boolean).join('/')}`;
 }
