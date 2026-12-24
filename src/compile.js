@@ -20,7 +20,7 @@ const steady = (gaze, most) => {
 /** flight: direct.js が決めた飛び方。line: [経度, 緯度] の列。ground(lng, lat): 誇張した後の地面の高さ m。tilt: 縦長の画面で、少し下を見る角度。 */
 export function compile(flight, line, ground, { tilt = 0 } = {}) {
   const map = plane(line[line.length >> 1][1]);
-  let p = resample([...(flight.start ? [flight.start] : []), ...line].map(map.in), STEP);
+  let p = resample((flight.line ?? line).map(map.in), STEP);
   // 見どころの周りを回る円弧を、線に差し込む。ならすと円は縮むので、その分を先に広げておく。
   const base = p, wide = (s) => s.r * Math.exp((1.5 * s.height) ** 2 / (2 * s.r * s.r));
   const arcs = flight.sights.map((s) => (s.kind ? rounding(base, STEP, { at: map.in(s.at), kind: s.kind, r: s.r, land: flight.land }) : null));
