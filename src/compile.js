@@ -5,14 +5,22 @@ import { rounding } from './round.js';
 
 const ROUGH = 4; // 線をならす強さの上限 km
 const EARLY = 1.6;  // 見どころを離れる前から、行く先へ目を戻し始める秒数
+const SPIN = 62;    // 向きを変える速さの上限(度/秒)
 const DEG = Math.PI / 180, STEP = 0.5, DT = 0.05;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x)), smooth = (x) => { const c = clamp(x, 0, 1); return c * c * (3 - 2 * c); };
 const turn = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 
+/** 向きの変わり方を、1こま most 度までに抑える。前からと後ろからの平均なので、早めに向き始め、少し遅れて向き終わる。 */
+const steady = (gaze, most) => {
+  const chase = (a) => { let b = a[0][0]; return a.map(([x]) => (b += clamp(x - b, -most, most))); };
+  const go = chase(gaze), back = chase([...gaze].reverse()).reverse();
+  return gaze.map(([, pitch], i) => [(go[i] + back[i]) / 2, pitch]);
+};
+
 /** flight: direct.js が決めた飛び方。line: [経度, 緯度] の列。ground(lng, lat): 誇張した後の地面の高さ m。tilt: 縦長の画面で、少し下を見る角度。 */
 export function compile(flight, line, ground, { tilt = 0 } = {}) {
   const map = plane(line[line.length >> 1][1]);
-  let p = resample(line.map(map.in), STEP);
+  let p = resample([...(flight.start ? [flight.start] : []), ...line].map(map.in), STEP);
   // 見どころの周りを回る円弧を、線に差し込む。ならすと円は縮むので、その分を先に広げておく。
   const base = p, wide = (s) => s.r * Math.exp((1.5 * s.height) ** 2 / (2 * s.r * s.r));
   const arcs = flight.sights.map((s) => (s.kind ? rounding(base, STEP, { at: map.in(s.at), kind: s.kind, r: s.r, land: flight.land }) : null));
@@ -56,7 +64,7 @@ export function compile(flight, line, ground, { tilt = 0 } = {}) {
     return [bearing, pitch];
   });
   for (let i = 1; i < gaze.length; i++) gaze[i][0] = gaze[i - 1][0] + turn(gaze[i][0] - gaze[i - 1][0]);
-  const look = soften(gaze, 0.85 / DT);
+  const look = soften(steady(gaze, SPIN * DT), 0.85 / DT);
 
   const pose = (i) => { const [lng, lat] = map.out(eye[i]); return { lng, lat, alt: alt[i], bearing: look[i][0], pitch: clamp(look[i][1] - tilt, 0, 84) }; };
   const poses = T.map((_, i) => pose(i));
