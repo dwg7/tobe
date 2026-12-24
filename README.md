@@ -38,7 +38,7 @@
 ## 出典
 
 - 写真: 国土地理院 地理院タイル（全国最新写真、全国ランドサットモザイク画像）を加工。データソース: Landsat8画像（GSI,TSIC,GEO Grid/AIST）, Landsat8画像（courtesy of the U.S. Geological Survey）, 海底地形（GEBCO）
-- 標高: 国土地理院のデータを加工した mapterhorn-japan-bridge。高さは1.5倍で見せる。
+- 標高: 国土地理院のデータを加工した mapterhorn-japan-bridge。高さは強調せず、そのまま（1倍）見せる。
 - 海岸線: 地球地図日本 © 国土地理院（[dataofjapan/land](https://github.com/dataofjapan/land) の GeoJSON）を加工。サハリンなどは Natural Earth。`tools/make-coast.py` で作る。
 - 地名: [地名集日本](https://www.gsi.go.jp/kihonjohochousa/gazetteer.html)（国土地理院・海上保安庁）を加工。CSV は [sorami/gazetter-of-japan](https://github.com/sorami/gazetter-of-japan) による。`tools/make-place.py` で作る。
 - 気象通報: 気象庁ホームページの漁業気象通報（放送原稿）。言葉は変えず、道に関わる所だけを出す。
