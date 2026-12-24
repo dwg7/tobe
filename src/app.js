@@ -18,7 +18,7 @@ const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').t
 const trip = await journey(location.search, lang, (title) => { document.title = $('ask').textContent = title; }).catch((e) => { console.error(e); return { stop: { why: say.map, how: say.again } }; });
 if (trip.stop) { $('ask').textContent = ''; stop(trip.stop.why, trip.stop.how); $('fix').append(...(trip.stop.fixes ?? []).map(({ label, href }) => Object.assign(document.createElement('a'), { textContent: label, href }))); await new Promise(() => {}); }
 const { plan, sea: seas } = trip; $('left').textContent = trip.left;
-const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 8000, AHEAD = 12, GIVE_UP = 20000;
+const SEA = '#16405f', COARSE = 8, FAR = 9, PATIENCE = 6000, AHEAD = 12, GIVE_UP = 20000;
 const flight = direct(plan);
 const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
@@ -115,7 +115,7 @@ async function start() {
   Object.assign(window.tobe, { tour, made, ground });
   if (low < 300 || log.unknown || Math.abs(tour.duration - flight.seconds) > 0.05) return stop(say.unsafe, say.review);
 
-  // 3. 使う順にタイルを取り、最後まで間に合う見込みになったら飛ぶ。待つのは8秒まで。
+  // 3. 使う順にタイルを取り、最後まで間に合う見込みになったら飛ぶ。待つのは6秒まで。
   map.setCenterClampedToGround(false);
   const list = needs(map, tour); log.planned = list.length; mark('planned');
   store.plan(list);
@@ -125,7 +125,7 @@ async function start() {
   while (!ready) {
     await new Promise((r) => setTimeout(r, 120));
     const spent = now() - began, bad = store.count.failed, rate = Math.max(1, (store.count.got + store.count.none - got0) / (spent / 1000)), base = store.left(0), first = store.left(5);
-    ready = !base && ((!first && inTime(store.waiting(), rate)) || spent > PATIENCE); // 先の12秒ぶんの粗い写真があれば、8秒で飛ぶ。残りは飛びながら先に取る
+    ready = !base && ((!first && inTime(store.waiting(), rate)) || spent > PATIENCE); // 先の12秒ぶんの粗い写真があれば、6秒で飛ぶ。残りは飛びながら先に取る
     if (bad > 20 || (ready && bad > 3)) return stop(say.map, say.again);
     $('bar').style.transform = `scaleX(${Math.min(1, spent / PATIENCE)})`;
     if (!ready && spent > GIVE_UP) return stop(say.map, say.again);
