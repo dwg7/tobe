@@ -14,12 +14,13 @@ import { pick, words } from './words.js';
  * trip(location, 言語, 題を出す関数) の返り値は { plan, sea, left } か { stop }。ほかに、あれば使うもの:
  * flight 飛び方(なければ direct.js が決める)、sources と layers 写真の上に重ねる層、set(軌道) 軌道が決まったとき、show(時刻, 地図) 言葉と絵を自分で出す、
  * sheets(縮尺のずれ) 写真の重ね方、relief 標高のいちばん細かい縮尺、lod 遠くをどれだけ粗くするか(MapLibre の calculateTileZoom)、
+ * only: 画面の言葉を一つに決めるとき、その言語。
  * after: { seconds, view(秒, 初めの視点, 幅, 高さ), cover(秒) } 飛び終えた後に続ける、地図の視点。cover は写真が隠れる濃さ。 */
-export async function stage(journey) {
+export async function stage(journey, { only } = {}) {
 const $ = (id) => document.getElementById(id), now = () => performance.now(), opened = now();
 const options = new URLSearchParams(location.search.replace(/&amp;/g, '&'));
 addEventListener('hashchange', () => location.reload());                 // 頼みが変わったら、初めから
-const lang = pick(options.get('lang') ?? tongue(location.hash), navigator.language), say = words(lang);
+const lang = only ?? pick(options.get('lang') ?? tongue(location.hash), navigator.language), say = words(lang);
 document.documentElement.lang = lang; $('make').textContent = say.make; $('make').href = `ask/?lang=${lang}`;
 const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').textContent = why; $('how').textContent = how; };
 // 0. 頼みを読み、何を見せるかを決める。飛べない頼みなら、ここで理由を出して止まる。

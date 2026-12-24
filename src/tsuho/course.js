@@ -23,14 +23,14 @@ export function curve(p, n = 24) {
 }
 
 /** 訪ねる地点。位置を知っている国内の地点を、原稿の順に。 */
-export const visits = (rows) => rows.filter((r) => station[r.name] && !station[r.name].far).map((r) => ({ ...r, at: station[r.name].at, en: station[r.name].en }));
+export const visits = (rows) => rows.filter((r) => station[r.name] && !station[r.name].far).map((r) => ({ ...r, at: station[r.name].at }));
 
 /** visits の返り値から、compile.js が読む飛び方を作る。 */
 export function course(list) {
   const map = plane(35), at = list.map((r) => map.in(r.at)), back = (p, q, d) => { const L = gap(p, q); return p.map((v, i) => v + ((q[i] - v) * d) / L); };
   const start = back(at[0], at[1], -OUT), end = back(at.at(-1), at.at(-2), LAST);
   const way = resample(curve([start, ...at.slice(0, -1), end]), STEP), line = way.map(map.out);
-  const sights = list.map((r, i) => ({ name: { ja: r.name, en: r.en }, at: r.at, look: r.at, swing: [2.4, TAIL], height: HEIGHT, stay: i ? STAY : STAY + 0.6, along: ALONG, ...(i && i < list.length - 1 ? { short: SHORT } : {}) }));
+  const sights = list.map((r, i) => ({ name: { ja: r.name }, at: r.at, look: r.at, swing: [2.4, TAIL], height: HEIGHT, stay: i ? STAY : STAY + 0.6, along: ALONG, ...(i && i < list.length - 1 ? { short: SHORT } : {}) }));
   sights[0].along = 2 * ALONG;
   // 秒数は、流れの速さがいつも同じになるように決める。
   let u = 0, k = 0; const where = at.map((p, i) => { if (!i) return 0; for (let j = k; j < way.length; j++) if (gap(way[j], p) < gap(way[k], p) || j === k) k = j; return k * STEP; });
