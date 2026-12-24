@@ -1,9 +1,9 @@
 import * as maplibregl from 'maplibre-gl';
 import { compileTour, mapViewOf, playShots } from '../vendor/michiyuki.js';
+import { coarseGround, tilesAlong } from '../vendor/maplibre.js';
 import { tongue } from './ask.js';
 import { direct } from './direct.js';
 import { compile } from './compile.js';
-import { around, survey } from './ground.js';
 import { larder, inTime } from './tiles.js';
 import { books, sheets, seen } from './album.js';
 import { lens } from './lens.js';
@@ -27,7 +27,7 @@ const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').t
 const trip = await journey(location, lang, (title) => { document.title = $('ask').textContent = title; }).catch((e) => { console.error(e); return { stop: { why: say.map, how: say.again } }; });
 if (trip.stop) { $('ask').textContent = ''; stop(trip.stop.why, trip.stop.how); $('fix').append(...(trip.stop.fixes ?? []).map(({ label, href }) => Object.assign(document.createElement('a'), { textContent: label, href }))); await new Promise(() => {}); }
 const { plan, sea: seas } = trip; $('left').textContent = trip.left;
-const SEA = '#16405f', COARSE = 8, PATIENCE = 6000, AHEAD = 12, GIVE_UP = 20000;
+const SEA = '#16405f', COARSE = 8, SIDE = 12000, PATIENCE = 6000, AHEAD = 12, GIVE_UP = 20000;
 const flight = trip.flight ?? direct(plan), after = trip.after, whole = flight.seconds + (after?.seconds ?? 0);
 const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
@@ -80,7 +80,7 @@ function needs(map, tour, height, viewAt) {
     map.jumpTo(viewAt(t));
     for (const sheet of [{ id: 'dem' }, ...prints]) {
       const { id, kind = id, from: low = 0 } = sheet, s = style.sources[id]; if (map.getZoom() < low - 0.05 || !seen(sheet, height(t))) continue;
-      for (const { canonical: c } of map.coveringTiles({ tileSize: s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain, ...(trip.lod && s.type === 'raster' ? { calculateTileZoom: coarser(map) } : {}) }))
+      for (const { canonical: c } of map.coveringTiles({ tileSize: id === 'dem' ? 2 * s.tileSize : s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain, ...(trip.lod && s.type === 'raster' ? { calculateTileZoom: coarser(map) } : {}) }))
         for (const k of id === 'dem' ? [`${c.z}/${c.x}/${c.y}`] : books[kind].parts(c.z, c.x, c.y)) if (!first.has(`${kind}/${k}`)) first.set(`${kind}/${k}`, t);
     }
   }
@@ -94,11 +94,11 @@ function needs(map, tour, height, viewAt) {
   }
   return [...first].map(([key, t]) => ({ key, need: Math.max(0, t - (coarse(key) ? AHEAD : 0.8)), due: Math.max(0, t - 0.8) })); // 粗い写真は、使う時よりずっと先に取る
 }
-const shift = (v) => ({ ...v, zoom: v.zoom + SHIFT }), view = (camera, h) => shift(mapViewOf(camera, h, 85));
+const view = (camera, h) => mapViewOf(camera, h, 85, FOV);
 /** 飛び終えた後、写真がすっかり隠れたか。 */
 const hidden = (t) => !!after && t > flight.seconds && after.cover(t - flight.seconds) >= 1;
-/** michiyuki に渡す地図。画角の分だけ縮尺をずらし、飛び終えた後の視点(later)があればそれにするほかは、地図そのもの。 */
-const staged = (map, later) => new Proxy(map, { get: (m, k) => (k === 'jumpTo' ? (v) => m.jumpTo(later() ?? shift(v)) : typeof m[k] === 'function' ? m[k].bind(m) : m[k]) });
+/** michiyuki に渡す地図。飛び終えた後の視点(later)があればそれにするほかは、地図そのもの。 */
+const staged = (map, later) => new Proxy(map, { get: (m, k) => (k === 'jumpTo' ? (v) => m.jumpTo(later() ?? v) : typeof m[k] === 'function' ? m[k].bind(m) : m[k]) });
 
 /** 目の前の山が地平線にかかるなら、山の手前にもやを置かない。24km 先までの地面を、見ている向きに調べる。 */
 function open({ lng, lat, alt, bearing }, ground) {
@@ -117,19 +117,19 @@ function veilHorizon(map, pose, ground) {
 async function start() {
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // 1. 粗い標高。地図の用意と同時に始める。
-  const keys = around(plan.line, COARSE, 12), asked = keys.map((k) => ({ key: `dem/${k}`, need: -1 }));
+  const keys = tilesAlong(plan.line, COARSE, SIDE), asked = keys.map((k) => ({ key: `dem/${k}`, need: -1 }));
   store.plan(asked);
   const map = new maplibregl.Map({ container: 'map', style, center: plan.line[0], zoom: 9, pitch: 70, maxPitch: 85, interactive: false, attributionControl: false, fadeDuration: 0, canvasContextAttributes: { antialias: false }, pixelRatio: Math.min(devicePixelRatio, 2), maxTileCacheSize: 400 });
   map.setVerticalFieldOfView(FOV);
   window.tobe.map = map;
   map.on('error', (e) => { (log.errors ??= []).length < 20 && log.errors.push(String(e.error?.message ?? e.error)); });
-  const [{ ground, missing }] = await Promise.all([survey(keys, (k) => store.get(`dem/${k}`), COARSE, flight.exaggeration), new Promise((r) => map.once('style.load', r))]);
+  const [{ ground, missing }] = await Promise.all([coarseGround(plan.line, { tiles: 'dem/{z}/{x}/{y}', load: store.get, minzoom: COARSE, maxzoom: COARSE, margin_m: SIDE }), new Promise((r) => map.once('style.load', r))]);
   if (trip.lod) for (const { id } of prints) map.getSource(id).calculateTileZoom = coarser(map);
   mark('ground');
   if (missing.length) return stop(say.ground, say.again);
 
   // 2. 軌道にして、飛ぶ前に検査する。
-  const made = compile(flight, plan.line, ground, { tilt }), viewport = { width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight };
+  const made = compile(flight, plan.line, ground, { tilt }), viewport = { width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight, fov_deg: FOV };
   if (after) made.script.shots.push({ type: 'eye', easing: 'linear', duration_s: after.seconds, to: made.poses.at(-1) }); // 続きの間も、michiyuki の時計で動かす
   const tour = compileTour(made.script, { viewport, world: { ground } });
   mark('compiled');
@@ -182,7 +182,7 @@ async function start() {
     log.sum = { wait_s: log.marks.ready / 1000, fps: Math.round(1000 / at(0.5)), slow5_ms: at(0.95), over50ms: f.filter((x) => x > 50).length, frames: f.length, tiles: log.planned, slipped: store.slipped(log.t0, 0.8), slipped_at: store.slipTimes(log.t0, 0.8), unplanned: store.count.unplanned, failed: store.count.failed, MB: +(store.count.bytes / 1e6).toFixed(1), clearance_m: log.clearance, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}` };
     if (options.has('info')) { $('info').hidden = false; $('info').textContent = Object.entries(log.sum).map(([k, v]) => `${k} ${v}`).join('\n'); }
   };
-  const fly = () => { log.t0 ??= now(); state('flying'); handle = playShots(staged(map, () => (after && clock > flight.seconds ? viewAt(clock) : null)), tour.script, { groundAt: ground, ignoreInput: () => true, onFrame: frame, onEnd: (r) => { if (r === 'done') { state('ended'); log.after ??= { ...store.count }; mark('done'); report(); } } }); };
+  const fly = () => { log.t0 ??= now(); state('flying'); handle = playShots(staged(map, () => (after && clock > flight.seconds ? viewAt(clock) : null)), tour.script, { groundAt: ground, fov_deg: FOV, ignoreInput: () => true, onFrame: frame, onEnd: (r) => { if (r === 'done') { state('ended'); log.after ??= { ...store.count }; mark('done'); report(); } } }); };
   const press = () => { const s = document.body.dataset.state; if (s === 'flying') { handle.setRate(0); state('paused'); } else if (s === 'paused') { state('flying'); handle.setRate(1); } else if (s === 'ended' || s === 'waiting') fly(); };
   $('go').onclick = (e) => { e.stopPropagation(); press(); };
   $('map').onclick = () => { if (['flying', 'paused'].includes(document.body.dataset.state)) press(); };

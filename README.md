@@ -35,7 +35,7 @@
 
 ### 気象通報ツアー
 
-**[/tobe/tsuho/](https://dwg7.unopengis.org/tobe/tsuho/)** を開くと、最新の気象通報を、石垣島から稚内まで読み上げの順に飛び回り、最後に天気図を描く。右上のボタンで、読み上げの声が出る（はじめは消してある）。頼みは書かなくてよい。約4分、約90MB。くわしくは [docs/tsuho.md](docs/tsuho.md)。
+**[/tobe/tsuho/](https://dwg7.unopengis.org/tobe/tsuho/)** を開くと、最新の気象通報を、石垣島から稚内まで読み上げの順に飛び回り、最後に天気図を描く。右上のボタンで、読み上げの声が出る（はじめは消してある）。頼みは書かなくてよい。約4分半、約90MB。くわしくは [docs/tsuho.md](docs/tsuho.md)。
 
 ### 見ているとき
 
@@ -74,7 +74,7 @@ flowchart TD
 5. **軌道にして検査する。** 粗い標高を先に取り、0.05秒ごとのカメラの位置と向きを作る。地面から300m未満に近づく所や、標高のわからない所があれば、飛ばない。
 6. **先に取って、飛ぶ。** 軌道が先に決まっているので、どの時刻にどのタイルが要るかがわかる。使う順に取り、間に合う見込みが立ったら飛び始める。
 
-地図は MapLibre GL JS、カメラの再生は [michiyuki](https://github.com/dwg7/michiyuki)。
+地図は MapLibre GL JS、カメラの再生と検査、飛ぶ前に取る粗い標高は [michiyuki](https://github.com/dwg7/michiyuki)。改善の提案は、[michiyuki の issue](https://github.com/dwg7/michiyuki/issues) に書く。
 
 ## 部品
 
@@ -99,7 +99,6 @@ flowchart TD
 | round.js | 岬や街の周りを回る円弧を決める | 時刻 |
 | line.js | 道の線を、高さに合わせてならす | 時刻 |
 | pace.js | 高さと時間を配り、決まった秒数に収める | 緯度経度 |
-| ground.js | 飛ぶ前に粗い標高を取り、地面の高さを答える | 軌道 |
 | compile.js | 飛び方と線と地面から、michiyuki の台本を作る | 画面、通信 |
 | **画面** | | |
 | tiles.js | タイルを使う順に先に取る | 地図、軌道 |
@@ -141,7 +140,6 @@ flowchart TD
 - [docs/acceptance.md](docs/acceptance.md): 飛び方の受入条件
 - [docs/tsuho.md](docs/tsuho.md): 気象通報ツアー
 - [docs/status.md](docs/status.md): いまの状況、測った数字、残る仕事
-- [docs/michiyuki-prompt.md](docs/michiyuki-prompt.md): michiyuki への改善の提案
 
 ## 出典
 
@@ -163,6 +161,6 @@ tobe のために書いたコードと文書は [CC0 1.0](LICENSE)。許しを�
 
 - 上の「出典」にあるデータと、それを加工して入れてあるもの: `data/`、`src/coast.json`、`src/tsuho/station.json`、試験用の気象通報の原稿（`test/`）。鉄道の `data/rail.json` は CC BY 4.0 で、出典の記載が要る。名所の `data/spot.json` は CC BY-SA 4.0 で、出典を書き、加工したものも同じ条件で配る。
 - 飛ぶときに読み込む写真と標高のタイル、気象通報。
-- 外部の部品: MapLibre GL JS（BSD-3-Clause）。`vendor/michiyuki.js` は、もとから CC0。
+- 外部の部品: MapLibre GL JS（BSD-3-Clause）。`vendor/` の michiyuki は、もとから CC0。
 
 *The code and documents written for tobe are [CC0 1.0](LICENSE). Bundled and streamed data (place names, coastlines, railways, imagery, elevation, weather bulletins) and third-party software keep their own terms; see the sources listed above.*

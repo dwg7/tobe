@@ -1,5 +1,7 @@
 // 空気: 地点の風と天気を、写真の上に描く(原稿も声も地図も知らない)。強い点滅はしない。
-// 風は、地点のまわりの空間に置いた筋。吹いて来る方位から、風下へ流れる。速さと数は風力で決まる(実際の速さではなく、違いが見えるように強めてある)。
+// 風は、地点のまわりの空間に置いた筋。吹いて来る方位から、風下へ、目より少し速く流れて追い越していく。速さと数は風力で決まる(実際の速さではなく、違いが見えるように強めてある)。
+import { ride } from './course.js';
+const FAINT = 0.45;                                          // 風の筋の濃さ。風は、主にカメラの動きで伝える
 const TAU = 2 * Math.PI, BOX = 9;                           // BOX: 風を描く範囲の一辺 km
 const rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); }, mod = (x, n) => ((x % n) + n) % n, mix = (a, b, k) => a + (b - a) * k;
 /** 風下の向き [東, 北]。from は、風が吹いて来る方位(度)。 */
@@ -38,12 +40,12 @@ function clouds(g, w, h, see, k, amount, wind, ground, air) {
 }
 
 function streaks(g, see, wind, k, force, ground, air) {
-  const [x, y] = leeward(wind.from), n = Math.round(26 + 26 * force), v = 0.35 + 0.33 * force, long = 0.35 + 0.16 * force; g.lineCap = 'round';
+  const [x, y] = leeward(wind.from), n = Math.round(14 + 9 * force), v = 1.25 * ride(force), long = 0.35 + 0.16 * force; g.lineCap = 'round';
   for (let i = 0; i < n; i++) {
     const a = mod(rnd(i, 8) * BOX + v * (0.8 + 0.4 * rnd(i, 9)) * air, BOX) - BOX / 2, c = (rnd(i, 10) - 0.5) * BOX, z = ground + 0.12 + 0.75 * rnd(i, 11) ** 1.5, soft = Math.sin((Math.PI * (a + BOX / 2)) / BOX);
     let last = null; for (let j = 0; j <= 5; j++) {
-      const s = a - long * (1 - j / 5), bend = c + 0.09 * Math.sin(s * 2.1 + i), q = see([x * s - y * bend, y * s + x * bend, z]);
-      if (q && last) { g.strokeStyle = `rgba(255,255,255,${(k * soft * 0.85 * (j / 5) ** 1.3).toFixed(3)})`; g.lineWidth = Math.min(3.2, Math.max(0.9, 7 / q[2])) * (0.5 + j / 10); g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(q[0], q[1]); g.stroke(); } last = q;
+      const s = a - long * (1 - j / 5), bend = c + 0.02 * Math.sin(s * 2.1 + i), q = see([x * s - y * bend, y * s + x * bend, z]);
+      if (q && last) { g.strokeStyle = `rgba(255,255,255,${(k * soft * FAINT * (j / 5) ** 1.3).toFixed(3)})`; g.lineWidth = Math.min(3.2, Math.max(0.9, 7 / q[2])) * (0.5 + j / 10); g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(q[0], q[1]); g.stroke(); } last = q;
     }
   }
 }

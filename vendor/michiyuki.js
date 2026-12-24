@@ -14,6 +14,12 @@ var TRACK_LIMITS = {
 // src/camera.ts
 var EARTH_CIRCUMFERENCE_METRES = 2 * Math.PI * 6378137;
 var FOV = 0.6435011087932844;
+var FOV_RANGE_DEG = [0.1, 150];
+function tanHalfFov(fovDeg) {
+  if (fovDeg === void 0) return Math.tan(FOV / 2);
+  if (!(fovDeg >= FOV_RANGE_DEG[0] && fovDeg <= FOV_RANGE_DEG[1])) throw new Error(`fov_deg must be between ${FOV_RANGE_DEG[0]} and ${FOV_RANGE_DEG[1]}`);
+  return Math.tan(fovDeg * Math.PI / 360);
+}
 var dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 var mercator = (lng, lat) => {
   const x = (lng + 180) / 360;
@@ -21,14 +27,14 @@ var mercator = (lng, lat) => {
   const y = 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI);
   return [x, y];
 };
-function distanceForZoom(zoom, heightPx, lat) {
+function distanceForZoom(zoom, heightPx, lat, fovDeg) {
   const K = EARTH_CIRCUMFERENCE_METRES * Math.cos(lat * Math.PI / 180);
   const ppm = 512 * 2 ** zoom / K;
-  return heightPx / 2 / Math.tan(FOV / 2) / ppm;
+  return heightPx / 2 / tanHalfFov(fovDeg) / ppm;
 }
-function zoomForDistance(distance, heightPx, lat) {
+function zoomForDistance(distance, heightPx, lat, fovDeg) {
   const K = EARTH_CIRCUMFERENCE_METRES * Math.cos(lat * Math.PI / 180);
-  return Math.log2(heightPx / 2 / Math.tan(FOV / 2) / distance * K / 512);
+  return Math.log2(heightPx / 2 / tanHalfFov(fovDeg) / distance * K / 512);
 }
 function cameraModel(view) {
   const K = EARTH_CIRCUMFERENCE_METRES * Math.cos(view.lat * Math.PI / 180);
@@ -38,8 +44,8 @@ function cameraModel(view) {
   const f = [Math.sin(th) * Math.sin(ph), Math.cos(th) * Math.sin(ph), -Math.cos(ph)];
   const right = [Math.cos(th), -Math.sin(th), 0];
   const up = [right[1] * f[2] - right[2] * f[1], right[2] * f[0] - right[0] * f[2], right[0] * f[1] - right[1] * f[0]];
-  const tanHalf = Math.tan(FOV / 2);
-  const distance = distanceForZoom(view.zoom, view.height, view.lat);
+  const tanHalf = tanHalfFov(view.fov_deg);
+  const distance = distanceForZoom(view.zoom, view.height, view.lat, view.fov_deg);
   const position = [-f[0] * distance, -f[1] * distance, view.centreZ - f[2] * distance];
   return { K, mx, my, f, right, up, position, pxPerUnit: view.height / 2 / tanHalf };
 }
@@ -85,6 +91,272 @@ function visibleBounds(view, maxDistance = 2e4) {
 }
 var CANOPY_M = 85;
 var GROUND_STEP_M = 25;
+
+// src/timed-follow.ts
+var DEG = Math.PI / 180;
+var M_PER_DEG = 4007501668557849e-8 / 360;
+var CLIMB = 0.35;
+var FLOW = 2.4;
+var MAX_FLOW = 3.3;
+var TOP_M = 26e3;
+var RAMP_S = 1.5;
+var SMOOTH_HEIGHTS = 1.5;
+var SMOOTH_MAX_M = 4e3;
+var ROUND_HEIGHTS = 2.8;
+var ROUND_DPS = 16;
+var GAZE_DPS = 56;
+var SWING_IN_S = 3.4;
+var SWING_OUT_S = 3.4;
+var clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+var smooth = (x) => {
+  const c = clamp(x, 0, 1);
+  return c * c * (3 - 2 * c);
+};
+var turn = (a) => ((a + 180) % 360 + 360) % 360 - 180;
+var gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+var headingOf = (from, to) => Math.atan2(to[0] - from[0], to[1] - from[1]) / DEG;
+function resample(p, step) {
+  const s = [0];
+  for (let i = 1; i < p.length; i++) s.push(s[i - 1] + gap(p[i - 1], p[i]));
+  const L = s[s.length - 1], n = Math.max(2, Math.round(L / step)), out = [];
+  for (let k = 0, i = 1; k <= n; k++) {
+    const d = L * k / n;
+    while (i < p.length - 1 && s[i] < d) i++;
+    const f = (d - s[i - 1]) / (s[i] - s[i - 1] || 1), a = p[i - 1], b = p[i];
+    out.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+  }
+  return out;
+}
+function gaussian(v, sigma) {
+  if (sigma < 0.3 || v.length < 3) return [...v];
+  const n = v.length - 1, half = Math.ceil(3 * sigma), w = [];
+  let sum = 0;
+  for (let k = 0; k <= half; k++) {
+    w.push(Math.exp(-0.5 * (k / sigma) ** 2));
+    sum += k ? 2 * w[k] : w[k];
+  }
+  const at2 = (i) => i < 0 ? 2 * v[0] - v[Math.min(n, -i)] : i > n ? 2 * v[n] - v[Math.max(0, 2 * n - i)] : v[i];
+  return v.map((x, i) => {
+    let y = w[0] * x;
+    for (let k = 1; k <= half; k++) y += w[k] * (at2(i - k) + at2(i + k));
+    return y / sum;
+  });
+}
+var gaussian2 = (p, sigma) => {
+  const x = gaussian(p.map((q) => q[0]), sigma), y = gaussian(p.map((q) => q[1]), sigma);
+  return x.map((v, i) => [v, y[i]]);
+};
+function nearest(p, q) {
+  let best = 0;
+  for (let i = 1; i < p.length; i++) if (gap(p[i], q) < gap(p[best], q)) best = i;
+  return best;
+}
+function arcRound(p, c, R2, dir) {
+  const i = nearest(p, c), away = 1.8 * R2;
+  let a = i, b = i;
+  while (a > 0 && gap(p[a], c) < away) a--;
+  while (b < p.length - 1 && gap(p[b], c) < away) b++;
+  const lean = (q) => Math.acos(Math.min(1, R2 / Math.max(gap(q, c), 1))) / DEG;
+  const from = headingOf(c, p[a]) + dir * lean(p[a]), to = headingOf(c, p[b]) - dir * lean(p[b]);
+  return { a, b, from, sweep: (dir * (to - from) % 360 + 360) % 360 };
+}
+var onCircle = (c, R2, bearing) => [c[0] + R2 * Math.sin(bearing * DEG), c[1] + R2 * Math.cos(bearing * DEG)];
+function steady(b, most) {
+  const chase = (a) => {
+    let x = a[0];
+    return a.map((v) => x += clamp(v - x, -most, most));
+  };
+  const go = chase(b), back = chase([...b].reverse()).reverse();
+  return go.map((v, i) => (v + back[i]) / 2);
+}
+function timedFollow(o) {
+  const lat0 = o.line[o.line.length >> 1][1], kx = M_PER_DEG * Math.cos(lat0 * DEG);
+  const into = (q) => [q[0] * kx, q[1] * M_PER_DEG], out = (q) => [q[0] / kx, q[1] / M_PER_DEG];
+  const raw = o.line.map(into);
+  const lowest = Math.min(o.height, ...o.stops.map((s) => s.height));
+  let rawLength = 0;
+  for (let i = 1; i < raw.length; i++) rawLength += gap(raw[i - 1], raw[i]);
+  const step = Math.max(rawLength / 6e3, Math.min(rawLength / 400, lowest / 3));
+  const kept = [...o.stops], dropped = [];
+  for (; ; ) {
+    const laid = layOut(kept);
+    if (laid.flow <= MAX_FLOW || !kept.length) return fly(laid);
+    const least = Math.min(...kept.map((s) => s.priority));
+    for (let i = kept.length - 1; i >= 0; i--) if (kept[i].priority === least) {
+      dropped.push(kept[i].name);
+      kept.splice(i, 1);
+      break;
+    }
+  }
+  function layOut(stops) {
+    let p = resample(raw, step);
+    const arcs = stops.map((s2) => {
+      if (!s2.pass) return null;
+      const c = into(s2.at), r = s2.radius ?? ROUND_HEIGHTS * s2.height, sigma = Math.min(SMOOTH_MAX_M, SMOOTH_HEIGHTS * s2.height);
+      let R2 = r;
+      for (let k = 0; k < 20; k++) R2 = Math.min(2 * r, r * Math.exp(sigma * sigma / (2 * R2 * R2)));
+      const sides = [1, -1].map((dir) => {
+        const arc2 = arcRound(p, c, R2, dir);
+        let sea = 0;
+        for (let k = 0; k <= 12; k++) {
+          const q = out(onCircle(c, r, arc2.from + dir * arc2.sweep * k / 12));
+          if (o.isSea(q[0], q[1])) sea++;
+        }
+        return { ...arc2, dir, sea };
+      });
+      const [clockwise, counter] = sides;
+      const more = clockwise.sea === counter.sea ? clockwise.sweep >= counter.sweep ? clockwise : counter : clockwise.sea > counter.sea ? clockwise : counter;
+      const arc = s2.pass === "left" ? clockwise : s2.pass === "right" ? counter : s2.pass === "sea" ? more : more === clockwise ? counter : clockwise;
+      const n = Math.max(6, Math.ceil(arc.sweep * DEG * R2 / step));
+      const round = Array.from({ length: n + 1 }, (_, k) => onCircle(c, R2, arc.from + arc.dir * arc.sweep * k / n));
+      p = resample([...p.slice(0, arc.a + 1), ...round, ...p.slice(arc.b)], step);
+      const held = Math.min(arc.sweep, ROUND_DPS * s2.hold);
+      return { mid: onCircle(c, R2, arc.from + arc.dir * arc.sweep / 2), half: held * DEG * R2 / 2 };
+    });
+    let length = 0;
+    const s = [0];
+    for (let i = 1; i < p.length; i++) s.push(length += gap(p[i - 1], p[i]));
+    const holds = stops.map((q, i) => {
+      const arc = arcs[i], c = s[nearest(p, arc ? arc.mid : into(q.at))], half = arc ? arc.half : 0.3 * q.height * q.hold;
+      return { stop: q, u0: Math.max(0, c - half), u1: Math.min(length, c + half) };
+    }).sort((x, y) => x.u0 - y.u0);
+    for (let i = 1; i < holds.length; i++) if (holds[i].u0 < holds[i - 1].u1) {
+      const m = (holds[i].u0 + holds[i - 1].u1) / 2;
+      holds[i - 1].u1 = Math.max(holds[i - 1].u0, m);
+      holds[i].u0 = Math.min(holds[i].u1, m);
+    }
+    const near2 = p.map((_, i) => holds.reduce((h, q) => Math.min(h, q.stop.height + CLIMB * Math.max(0, q.u0 - s[i], s[i] - q.u1)), Infinity));
+    const costs = (top2) => {
+      const c = [0];
+      for (let i = 1; i < p.length; i++) {
+        const d = s[i] - s[i - 1], held = holds.reduce((x, q) => x + Math.max(0, Math.min(s[i], q.u1) - Math.max(s[i - 1], q.u0)), 0);
+        c.push(c[i - 1] + Math.max(0, d - held) / Math.min(top2, (near2[i] + near2[i - 1]) / 2));
+      }
+      return c;
+    };
+    const left = o.seconds - RAMP_S - holds.reduce((x, q) => x + q.stop.hold, 0);
+    const flowAt = (top2) => left > 0 ? costs(top2)[p.length - 1] / left : Infinity;
+    let top = o.height;
+    while (flowAt(top) > FLOW && top * 1.03 < TOP_M) top *= 1.03;
+    return { p, s, length, holds, near: near2, top, flow: flowAt(top), cost: costs(top) };
+  }
+  function fly(l) {
+    const { p, s, length, holds, near: near2, top, flow } = l, last = p.length - 1;
+    const when = s.map((u, i2) => (flow > 0 ? l.cost[i2] / flow : 0) + holds.reduce((t, q) => t + q.stop.hold * (q.u1 > q.u0 ? clamp((u - q.u0) / (q.u1 - q.u0), 0, 1) : u >= q.u1 ? 1 : 0), 0));
+    const total = when[last];
+    const n = Math.max(2, Math.ceil(o.seconds / 0.05 - 1e-9)), dt = o.seconds / n, T = Array.from({ length: n + 1 }, (_, k) => k * dt);
+    const ramp = Math.min(RAMP_S, o.seconds / 2), whole = o.seconds - ramp;
+    const eased = (t) => {
+      const up = (x) => x < ramp ? x * x / (2 * ramp) : x - ramp / 2;
+      return (t < o.seconds / 2 ? up(t) : whole - up(o.seconds - t)) / whole * total;
+    };
+    let i = 1;
+    const run = T.map((t) => {
+      const x = eased(t);
+      while (i < last && when[i] < x) i++;
+      const f = clamp((x - when[i - 1]) / (when[i] - when[i - 1] || 1), 0, 1);
+      return s[i - 1] + (s[i] - s[i - 1]) * f;
+    });
+    const between = (v, u) => {
+      const f = clamp(u / length * last, 0, last), k = Math.min(last - 1, Math.floor(f));
+      return v[k] + (v[k + 1] - v[k]) * (f - k);
+    };
+    const lnh = near2.map((h) => Math.log(Math.min(top, h)));
+    const at2 = gaussian(run, 0.45 / dt), heights = gaussian(run.map((u) => between(lnh, u)), 0.45 / dt).map(Math.exp);
+    const sigmaOf = (h) => Math.min(SMOOTH_MAX_M, SMOOTH_HEIGHTS * h);
+    const first = Math.max(sigmaOf(lowest), step / 2), octaves = Math.max(1, Math.ceil(Math.log2(Math.max(2, SMOOTH_MAX_M / first))));
+    const widths = Array.from({ length: octaves + 1 }, (_, k) => gaussian2(p, first * 2 ** k / step));
+    const lineAt = (u, h) => {
+      const f = clamp(Math.log2(sigmaOf(h) / first), 0, octaves), k = Math.min(octaves - 1, Math.floor(f)), g = f - k;
+      const x = clamp(u / length * last, 0, last), m = Math.min(last - 1, Math.floor(x)), e = x - m;
+      const on = (w2) => [w2[m][0] + (w2[m + 1][0] - w2[m][0]) * e, w2[m][1] + (w2[m + 1][1] - w2[m][1]) * e];
+      const a = on(widths[k]), b = on(widths[k + 1]), beyond = u - length;
+      const q = [a[0] + (b[0] - a[0]) * g, a[1] + (b[1] - a[1]) * g];
+      if (beyond <= 0) return q;
+      const z = widths[octaves], w = headingOf(z[Math.max(0, last - Math.max(2, Math.round(2 * h / step)))], z[last]) * DEG;
+      return [q[0] + beyond * Math.sin(w), q[1] + beyond * Math.cos(w)];
+    };
+    const eye = gaussian2(at2.map((u, k) => lineAt(u, heights[k])), 0.25 / dt);
+    let unknown = 0, seen = 0;
+    const under = eye.map((q) => {
+      const g = o.ground(...out(q));
+      if (g === null) unknown++;
+      else seen = g;
+      return g ?? seen;
+    });
+    const span2 = Math.round(1 / dt);
+    const base = gaussian(under.map((_, k) => {
+      let m = -Infinity;
+      for (let j = Math.max(0, k - span2); j <= Math.min(n, k + span2); j++) m = Math.max(m, under[j]);
+      return m;
+    }), 0.5 / dt);
+    const alt = eye.map((_, k) => Math.max(base[k], under[k]) + heights[k]);
+    const timeOf = (u) => {
+      let a = 0, b = n;
+      while (b - a > 1) {
+        const m = a + b >> 1;
+        if (at2[m] < u) a = m;
+        else b = m;
+      }
+      return T[b];
+    };
+    const held = holds.map((q) => {
+      const c = into(q.stop.at), g = q.stop.alt ?? o.ground(q.stop.at[0], q.stop.at[1]) ?? 0;
+      return { ...q, c, g, off: void 0, t0: q.u0 <= 0 ? 0 : timeOf(q.u0), t1: q.u1 >= length ? o.seconds : timeOf(q.u1) };
+    });
+    const bearing = [], pitch = [];
+    for (let k = 0; k <= n; k++) {
+      const q = eye[k], h = heights[k], t = T[k];
+      const ahead = headingOf(q, lineAt(at2[k] + Math.max(2 * step, h * Math.tan(o.pitch * DEG)), h));
+      let b = ahead, v = o.pitch;
+      for (const a of held) {
+        const w = (a.t0 <= 0 ? 1 : smooth((t - a.t0 + SWING_IN_S) / SWING_IN_S)) * (a.t1 >= o.seconds ? 1 : smooth((a.t1 + SWING_OUT_S - t) / SWING_OUT_S));
+        if (!w) continue;
+        const aside = turn(headingOf(q, a.c) - ahead);
+        a.off = a.off === void 0 ? aside : a.off + turn(aside - a.off);
+        b += (a.off - (b - ahead)) * w;
+        v += (clamp(Math.atan2(gap(q, a.c), Math.max(1, alt[k] - a.g)) / DEG, 0, 84) - v) * w;
+      }
+      bearing.push(k ? bearing[k - 1] + turn(b - bearing[k - 1]) : b);
+      pitch.push(v);
+    }
+    const look = gaussian(steady(bearing, GAZE_DPS * dt), 0.35 / dt), tilt = gaussian(pitch, 0.35 / dt);
+    const eyes = eye.map((q, k) => {
+      const [lng, lat] = out(q);
+      return [+lng.toFixed(7), +lat.toFixed(7), +alt[k].toFixed(2), +((look[k] % 360 + 360) % 360).toFixed(3), +clamp(tilt[k], 0, 84).toFixed(3)];
+    });
+    const during = (a, bad) => {
+      for (let k = 0; k <= n; k++) if (T[k] >= a.t0 && T[k] <= a.t1 && bad(k)) return true;
+      return false;
+    };
+    const wrongSide = held.filter((a) => (a.stop.pass === "sea" || a.stop.pass === "land") && during(a, (k) => o.isSea(eyes[k][0], eyes[k][1]) !== (a.stop.pass === "sea")));
+    const hidden = held.filter((a) => during(a, (k) => {
+      for (let j = 1; j < 16; j++) {
+        const f = j / 16, x = [eye[k][0] + (a.c[0] - eye[k][0]) * f, eye[k][1] + (a.c[1] - eye[k][1]) * f];
+        const g = o.ground(...out(x));
+        if (g !== null && g > alt[k] + (a.g - alt[k]) * f + 1) return true;
+      }
+      return false;
+    }));
+    let minClearance = Infinity;
+    alt.forEach((z, k) => {
+      minClearance = Math.min(minClearance, z - under[k]);
+    });
+    return {
+      step_s: dt,
+      eyes,
+      length,
+      top: Math.max(...heights),
+      flow,
+      dropped,
+      minClearance,
+      unknownGround: unknown,
+      stops: held.map((a) => ({ name: a.stop.name, from_s: +a.t0.toFixed(2), to_s: +a.t1.toFixed(2) })),
+      wrongSide: wrongSide.map((a) => a.stop.name),
+      hidden: hidden.map((a) => a.stop.name)
+    };
+  }
+}
 
 // src/shot-packing.ts
 var isObject = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -154,9 +426,20 @@ var unpackTrack = (shot, where) => {
   }
   return out;
 };
+var POSE_Q = [LNG_LAT_Q, LNG_LAT_Q, METRE_Q, TIME_Q, TIME_Q];
+var mapPoses = (shot, where, pack) => {
+  const eyes = shot.eyes;
+  if (!Array.isArray(eyes) || !eyes.every((q) => Array.isArray(q) && q.length === 5)) throw new Error(`${where}: eyes must be rows of five numbers`);
+  const columns = POSE_Q.map((q, c) => {
+    const values = eyes.map((row) => row[c]);
+    return pack ? packArray(values, q) : unpackArray(values, q, `${where}: eyes`);
+  });
+  return { ...shot, eyes: eyes.map((_, k) => columns.map((col) => col[k])) };
+};
 var mapShots = (script, pack) => {
   if (!isObject(script) || !Array.isArray(script.shots)) throw new Error("a shot script is an object with a `shots` array");
   const shots = script.shots.map((raw, i) => {
+    if (isObject(raw) && raw.type === "poses") return mapPoses(raw, `shot ${i + 1}`, pack);
     if (!isObject(raw) || raw.type !== "track") return raw;
     return pack ? packTrack(raw) : unpackTrack(raw, `shot ${i + 1}`);
   });
@@ -279,28 +562,28 @@ function arcAt(profile, time) {
 }
 
 // src/joint-blend.ts
-var DEG = Math.PI / 180;
-var M_PER_DEG = 4007501668557849e-8 / 360;
+var DEG2 = Math.PI / 180;
+var M_PER_DEG2 = 4007501668557849e-8 / 360;
 function toVec(c) {
-  const out = c.distance * Math.sin(c.pitch * DEG), base = c.elevation ?? 0;
+  const out = c.distance * Math.sin(c.pitch * DEG2), base = c.elevation ?? 0;
   return [
-    c.lng - out * Math.sin(c.bearing * DEG) / (M_PER_DEG * Math.cos(c.lat * DEG)),
-    c.lat - out * Math.cos(c.bearing * DEG) / M_PER_DEG,
-    base + c.distance * Math.cos(c.pitch * DEG),
+    c.lng - out * Math.sin(c.bearing * DEG2) / (M_PER_DEG2 * Math.cos(c.lat * DEG2)),
+    c.lat - out * Math.cos(c.bearing * DEG2) / M_PER_DEG2,
+    base + c.distance * Math.cos(c.pitch * DEG2),
     c.bearing,
     c.pitch,
     Math.log(c.distance)
   ];
 }
 function fromVec(v, elevation) {
-  const distance = Math.exp(v[5]), pitch = Math.min(89.5, Math.max(0, v[4])), out = distance * Math.sin(pitch * DEG);
+  const distance = Math.exp(v[5]), pitch = Math.min(89.5, Math.max(0, v[4])), out = distance * Math.sin(pitch * DEG2);
   return {
-    lng: v[0] + out * Math.sin(v[3] * DEG) / (M_PER_DEG * Math.cos(v[1] * DEG)),
-    lat: v[1] + out * Math.cos(v[3] * DEG) / M_PER_DEG,
+    lng: v[0] + out * Math.sin(v[3] * DEG2) / (M_PER_DEG2 * Math.cos(v[1] * DEG2)),
+    lat: v[1] + out * Math.cos(v[3] * DEG2) / M_PER_DEG2,
     distance,
     pitch,
     bearing: v[3],
-    ...elevation ? { elevation: v[2] - distance * Math.cos(pitch * DEG) } : {}
+    ...elevation ? { elevation: v[2] - distance * Math.cos(pitch * DEG2) } : {}
   };
 }
 var near = (a, b) => b + 360 * Math.round((a - b) / 360);
@@ -337,23 +620,54 @@ var EASINGS = {
 function ease(easing, u) {
   return EASINGS[easing](Math.min(1, Math.max(0, u)));
 }
+var POSES_CURVE_M = 1;
 var EYE_LOOK_M = [100, 5e3];
 function eyeOf(c) {
-  const h = c.distance * Math.sin(c.pitch * DEG2);
-  const lat = c.lat - h * Math.cos(c.bearing * DEG2) / (EARTH_RADIUS_M * DEG2);
-  const lng = c.lng - h * Math.sin(c.bearing * DEG2) / (EARTH_RADIUS_M * DEG2 * Math.cos(lat * DEG2));
-  return { lng, lat, alt: (c.elevation ?? 0) + c.distance * Math.cos(c.pitch * DEG2), bearing: c.bearing, pitch: c.pitch };
+  const h = c.distance * Math.sin(c.pitch * DEG3);
+  const lat = c.lat - h * Math.cos(c.bearing * DEG3) / (EARTH_RADIUS_M * DEG3);
+  const lng = c.lng - h * Math.sin(c.bearing * DEG3) / (EARTH_RADIUS_M * DEG3 * Math.cos(lat * DEG3));
+  return { lng, lat, alt: (c.elevation ?? 0) + c.distance * Math.cos(c.pitch * DEG3), bearing: c.bearing, pitch: c.pitch };
 }
 function cameraAtEye(eye, ground = 0) {
-  const p = eye.pitch * DEG2;
+  const p = eye.pitch * DEG3;
   const distance = Math.min(EYE_LOOK_M[1], Math.max(EYE_LOOK_M[0], (eye.alt - ground) / Math.max(Math.cos(p), 0.5)));
   const h = distance * Math.sin(p);
-  const lat = eye.lat + h * Math.cos(eye.bearing * DEG2) / (EARTH_RADIUS_M * DEG2);
-  const lng = eye.lng + h * Math.sin(eye.bearing * DEG2) / (EARTH_RADIUS_M * DEG2 * Math.cos(eye.lat * DEG2));
+  const lat = eye.lat + h * Math.cos(eye.bearing * DEG3) / (EARTH_RADIUS_M * DEG3);
+  const lng = eye.lng + h * Math.sin(eye.bearing * DEG3) / (EARTH_RADIUS_M * DEG3 * Math.cos(eye.lat * DEG3));
   return { lng, lat, distance, pitch: eye.pitch, bearing: eye.bearing, elevation: eye.alt - distance * Math.cos(p) };
 }
 var isObject2 = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 var finite = (v) => typeof v === "number" && Number.isFinite(v);
+function readPoses(raw, where) {
+  const { step_s, eyes } = raw;
+  if (!finite(step_s) || !(step_s > 0)) throw new Error(`${where}: step_s must be a positive number`);
+  if (!Array.isArray(eyes) || eyes.length < 2) throw new Error(`${where}: poses needs eyes, at least two [lng, lat, alt, bearing, pitch]`);
+  const rows = eyes.map((q, k) => {
+    if (!Array.isArray(q) || q.length !== 5 || !q.every(finite)) throw new Error(`${where}: eye ${k + 1} must be [lng, lat, alt, bearing, pitch]`);
+    if (!(q[4] >= 0 && q[4] <= 85)) throw new Error(`${where}: eye ${k + 1}: pitch must be between 0 and 85`);
+    return [q[0], q[1], q[2], q[3], q[4]];
+  });
+  return { step_s, eyes: rows };
+}
+function poseAt(eyes, u) {
+  const last = eyes.length - 1;
+  const x = Math.min(last, Math.max(0, u * last));
+  const i = Math.min(last - 1, Math.floor(x)), t = x - i;
+  const p1 = eyes[i], p2 = eyes[i + 1], p0 = eyes[i - 1] ?? p1, p3 = eyes[i + 2] ?? p2;
+  const turn3 = (from, to) => ((to - from) % 360 + 540) % 360 - 180;
+  const b1 = p1[3], b2 = b1 + turn3(b1, p2[3]), b0 = b1 - turn3(p0[3], b1), b3 = b2 + turn3(b2, p3[3]);
+  const v0 = [p0[0], p0[1], p0[2], b0, p0[4]], v1 = [p1[0], p1[1], p1[2], b1, p1[4]], v2 = [p2[0], p2[1], p2[2], b2, p2[4]], v3 = [p3[0], p3[1], p3[2], b3, p3[4]];
+  const d = v1.map((v, k) => v2[k] - v);
+  const a = d.map((dk, k) => i > 0 ? (v2[k] - v0[k]) / 2 - dk : 0);
+  const b = d.map((dk, k) => i + 2 <= last ? (v3[k] - v1[k]) / 2 - dk : 0);
+  const bend = (s) => d.map((_, k) => a[k] * s * (1 - s) * (1 - s) - b[k] * s * s * (1 - s));
+  const metres = (e2) => Math.hypot(e2[0] * DEG3 * EARTH_RADIUS_M * Math.cos(p1[1] * DEG3), e2[1] * DEG3 * EARTH_RADIUS_M, e2[2]);
+  const far = Math.max(metres(bend(0.25)), metres(bend(0.5)), metres(bend(0.75)));
+  const keep = far > POSES_CURVE_M * 0.98 ? POSES_CURVE_M * 0.98 / far : 1;
+  const e = bend(t);
+  const [lng, lat, alt, bearing, pitch] = v1.map((v, k) => v + d[k] * t + keep * e[k]);
+  return { lng, lat, alt, bearing, pitch: Math.min(85, Math.max(0, pitch)) };
+}
 function parseShotScript(json) {
   if (isObject2(json) && json.packed !== void 0) json = unpackShotScript(json);
   if (!isObject2(json) || !Array.isArray(json.shots)) throw new Error("a shot script is an object with a `shots` array");
@@ -384,9 +698,12 @@ function parseShotScript(json) {
       return out;
     };
     const planned = raw.type === "track" && raw.motion !== void 0;
-    const duration_s = planned ? num(raw, "duration_s") ?? 1 : num(raw, "duration_s", true);
+    const poses = raw.type === "poses" ? readPoses(raw, where) : void 0;
+    const duration_s = poses ? (poses.eyes.length - 1) * poses.step_s : planned ? num(raw, "duration_s") ?? 1 : num(raw, "duration_s", true);
+    if (poses && raw.duration_s !== void 0 && !(Math.abs(num(raw, "duration_s") - duration_s) <= 1e-6)) throw new Error(`${where}: duration_s of a poses shot is (eyes - 1) * step_s, ${duration_s}; leave it out`);
+    if (poses && raw.easing !== void 0 && raw.easing !== "linear") warnings.push(`${where}: a poses shot states its own times; easing is not used`);
     if (!(duration_s > 0)) throw new Error(`${where}: duration_s must be positive`);
-    const easing = raw.easing ?? "easeInOut";
+    const easing = poses ? "linear" : raw.easing ?? "easeInOut";
     if (!(easing in EASINGS)) throw new Error(`${where}: easing must be one of ${Object.keys(EASINGS).join(", ")}`);
     const join = num(raw, "join_s");
     if (join !== void 0 && !(join > 0)) throw new Error(`${where}: join_s must be positive`);
@@ -432,6 +749,8 @@ function parseShotScript(json) {
         if (rise_m !== void 0 && !(rise_m >= 0)) throw new Error(`${where}: rise_m must not be negative`);
         return { ...base, type: "eye", ...from ? { from } : {}, to: pose("to", true), ...rise_m !== void 0 ? { rise_m } : {} };
       }
+      case "poses":
+        return { ...base, type: "poses", ...poses };
       case "track": {
         const path = raw.path;
         if (!Array.isArray(path) || path.length < 2) throw new Error(`${where}: track needs a path of at least two [lng, lat, alt?] points`);
@@ -557,12 +876,12 @@ function parseShotScript(json) {
   });
   return { shots, warnings };
 }
-var DEG2 = Math.PI / 180;
+var DEG3 = Math.PI / 180;
 var lerp = (a, b, t) => a + (b - a) * t;
 var lerpLog = (a, b, t) => a * (b / a) ** t;
 var lerpBearing = (a, b, t) => a + (((b - a) % 360 + 540) % 360 - 180) * t;
-var horizontal = (c) => c.distance * Math.sin(c.pitch * DEG2);
-var altitude = (c) => c.distance * Math.cos(c.pitch * DEG2);
+var horizontal = (c) => c.distance * Math.sin(c.pitch * DEG3);
+var altitude = (c) => c.distance * Math.cos(c.pitch * DEG3);
 function resolveCamera(spec, base, look, heightPx) {
   let pitch = spec.pitch ?? base.pitch;
   let distance = base.distance;
@@ -570,9 +889,9 @@ function resolveCamera(spec, base, look, heightPx) {
   else if (spec.range_m !== void 0) distance = spec.range_m;
   else if (spec.alt_m !== void 0 && spec.radius_m !== void 0) {
     distance = Math.hypot(spec.alt_m, spec.radius_m);
-    pitch = Math.atan2(spec.radius_m, spec.alt_m) / DEG2;
-  } else if (spec.alt_m !== void 0) distance = spec.alt_m / Math.max(Math.cos(pitch * DEG2), 1e-6);
-  else if (spec.radius_m !== void 0) distance = spec.radius_m / Math.max(Math.sin(pitch * DEG2), 1e-6);
+    pitch = Math.atan2(spec.radius_m, spec.alt_m) / DEG3;
+  } else if (spec.alt_m !== void 0) distance = spec.alt_m / Math.max(Math.cos(pitch * DEG3), 1e-6);
+  else if (spec.radius_m !== void 0) distance = spec.radius_m / Math.max(Math.sin(pitch * DEG3), 1e-6);
   return { lng: look.lng, lat: look.lat, distance, pitch, bearing: spec.bearing ?? base.bearing };
 }
 var TRACK_TANGENT_HALF_WIDTH_M = 25;
@@ -586,7 +905,7 @@ var TRACK_LOOK_FRAME_PLACE = 0.9;
 var EARTH_RADIUS_M = 6378137;
 function localPath(path) {
   const [lng0, lat0] = path[0];
-  const ky = EARTH_RADIUS_M * DEG2, kx = ky * Math.cos(lat0 * DEG2);
+  const ky = EARTH_RADIUS_M * DEG3, kx = ky * Math.cos(lat0 * DEG3);
   const xy = path.map(([lng, lat]) => [(lng - lng0) * kx, (lat - lat0) * ky]);
   const arc = [0];
   for (let i = 1; i < xy.length; i++) arc.push(arc[i - 1] + Math.hypot(xy[i][0] - xy[i - 1][0], xy[i][1] - xy[i - 1][1]));
@@ -618,7 +937,7 @@ function buildTimeline(shots, start, heightPx, groundAt) {
         const a0 = shot.from.alt_m ?? altitude(prev), a1 = shot.to.alt_m;
         at2 = (u) => {
           const a = lerp(a0, a1, e(u));
-          return { ...shot.look_at, distance: Math.hypot(h, a), pitch: Math.atan2(h, a) / DEG2, bearing };
+          return { ...shot.look_at, distance: Math.hypot(h, a), pitch: Math.atan2(h, a) / DEG3, bearing };
         };
         break;
       }
@@ -663,13 +982,20 @@ function buildTimeline(shots, start, heightPx, groundAt) {
         };
         break;
       }
+      case "poses": {
+        at2 = (u) => {
+          const eye = poseAt(shot.eyes, u);
+          return cameraAtEye(eye, groundAt?.(eye.lng, eye.lat) ?? 0);
+        };
+        break;
+      }
       case "dolly": {
         const { distance: d0, pitch, bearing } = prev;
         at2 = (u) => ({ ...shot.look_at, distance: lerpLog(d0, shot.to.range_m, e(u)), pitch, bearing });
         break;
       }
     }
-    if (groundAt && shot.type !== "track" && shot.type !== "eye") {
+    if (groundAt && shot.type !== "track" && shot.type !== "eye" && shot.type !== "poses") {
       const flat = at2;
       const a = flat(0), b = flat(1);
       const sameAsBefore = a.lng === prev.lng && a.lat === prev.lat;
@@ -712,18 +1038,18 @@ function trackCamera(shot, groundAt, e) {
     const tx = ahead.x - behind.x, ty = ahead.y - behind.y, tn = Math.hypot(tx, ty) || 1;
     return { base, look, tx, ty, tn, cx: base.x + shot.offset_m * ty / tn, cy: base.y - shot.offset_m * tx / tn };
   };
-  const smooth = (t) => {
+  const smooth2 = (t) => {
     const c = Math.min(1, Math.max(0, t));
     return c * c * (3 - 2 * c);
   };
-  const GAZE_FULL = Math.cos(145 * DEG2), GAZE_NONE = Math.cos(165 * DEG2);
+  const GAZE_FULL = Math.cos(145 * DEG3), GAZE_NONE = Math.cos(165 * DEG3);
   const poiOffset = ({ look, tx, ty, tn, cx, cy }) => {
     let pull = 0, wsum = 0, gx = 0, gy = 0, gv = 0;
     const ln = Math.hypot(look.x - cx, look.y - cy);
     for (const q of pois) {
       const d = Math.hypot(q.x - cx, q.y - cy), ahead = d > 0 ? ((q.x - cx) * tx + (q.y - cy) * ty) / (d * tn) : 1;
       const gaze = d > 0 && ln > 0 ? ((q.x - cx) * (look.x - cx) + (q.y - cy) * (look.y - cy)) / (d * ln) : 1;
-      const k = smooth((q.far - d) / (q.far - q.near)) * smooth((ahead + (q.own ? OWN_REACH_RELEASE : 0.9)) / 0.7) * smooth((gaze - GAZE_NONE) / (GAZE_FULL - GAZE_NONE));
+      const k = smooth2((q.far - d) / (q.far - q.near)) * smooth2((ahead + (q.own ? OWN_REACH_RELEASE : 0.9)) / 0.7) * smooth2((gaze - GAZE_NONE) / (GAZE_FULL - GAZE_NONE));
       if (k <= 0) continue;
       pull = Math.max(pull, k);
       wsum += k;
@@ -733,8 +1059,8 @@ function trackCamera(shot, groundAt, e) {
     }
     if (pull === 0) return { a: 0, dr: 0, dv: 0 };
     const lx = look.x - cx, ly = look.y - cy, qx = gx / wsum - cx, qy = gy / wsum - cy;
-    const turn2 = (Math.atan2(qx, qy) - Math.atan2(lx, ly) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
-    return { a: turn2 * pull, dr: (Math.hypot(qx, qy) - Math.hypot(lx, ly)) * pull, dv: (gv / wsum - look.v) * pull };
+    const turn3 = (Math.atan2(qx, qy) - Math.atan2(lx, ly) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+    return { a: turn3 * pull, dr: (Math.hypot(qx, qy) - Math.hypot(lx, ly)) * pull, dv: (gv / wsum - look.v) * pull };
   };
   const planned = shot.timing && pois.length > 0 ? shot.timing : void 0;
   const offsetAt = (() => {
@@ -743,7 +1069,7 @@ function trackCamera(shot, groundAt, e) {
     const raw = Array.from({ length: n }, (_, i) => poiOffset(frame(arcAt(planned, i * dt))));
     const out = raw.map((_, i) => {
       const swing = shot.pois_smooth_s ?? POI_SMOOTH_S;
-      const edge = smooth(Math.min(i * dt, (n - 1 - i) * dt) / swing);
+      const edge = smooth2(Math.min(i * dt, (n - 1 - i) * dt) / swing);
       const sigma = Math.min(swing, i * dt / 3, (n - 1 - i) * dt / 3);
       if (sigma < dt) return { a: edge * raw[i].a, dr: edge * raw[i].dr, dv: edge * raw[i].dv };
       const half = Math.ceil(3 * sigma / dt);
@@ -782,11 +1108,11 @@ function trackCamera(shot, groundAt, e) {
     let camera = base.v + shot.alt_m;
     if (!poi && look !== own && h > 0) {
       const pathPitch = Math.atan2(Math.hypot(own.x - cx, own.y - cy), Math.max(TRACK_MIN_HEIGHT_M, camera - own.v));
-      const cap = Math.max(POI_MAX_PITCH_DEG * DEG2, pathPitch);
+      const cap = Math.max(POI_MAX_PITCH_DEG * DEG3, pathPitch);
       if (Math.atan2(h, Math.max(TRACK_MIN_HEIGHT_M, camera - aim.v)) > cap) aim = { ...aim, v: camera - h / Math.tan(cap) };
     }
     if (poi) {
-      const maxPitch = (shot.max_pitch_deg ?? TRACK_LOOK_MAX_PITCH_DEG) * DEG2, above = (shot.frame_place ?? TRACK_LOOK_FRAME_PLACE) * (FOV / 2);
+      const maxPitch = (shot.max_pitch_deg ?? TRACK_LOOK_MAX_PITCH_DEG) * DEG3, above = (shot.frame_place ?? TRACK_LOOK_FRAME_PLACE) * (FOV / 2);
       const up = Math.max(TRACK_MIN_HEIGHT_M, camera - poi.v);
       if (Math.atan2(h, up) > maxPitch + above) camera = poi.v + h / Math.tan(maxPitch + above);
       const reach = Math.max(TRACK_MIN_HEIGHT_M, camera - poi.v) * Math.tan(maxPitch);
@@ -800,12 +1126,12 @@ function trackCamera(shot, groundAt, e) {
       }
     }
     const v = Math.max(TRACK_MIN_HEIGHT_M, camera - aim.v);
-    const bearing = (h > 0.01 ? Math.atan2(dx, dy) : Math.atan2(tx, ty)) / DEG2;
+    const bearing = (h > 0.01 ? Math.atan2(dx, dy) : Math.atan2(tx, ty)) / DEG3;
     return {
       lng: p.lng0 + aim.x / p.kx,
       lat: p.lat0 + aim.y / p.ky,
       distance: Math.hypot(h, v),
-      pitch: Math.atan2(h, v) / DEG2,
+      pitch: Math.atan2(h, v) / DEG3,
       bearing,
       ...groundAt ? { elevation: aim.v } : {}
     };
@@ -826,61 +1152,65 @@ function sampleSegments(segments, time, start) {
   }
   return { camera: segments[segments.length - 1].at(1), index: segments.length - 1 };
 }
-function mapViewOf(camera, heightPx, maxPitch = 85) {
+function mapViewOf(camera, heightPx, maxPitch = 85, fovDeg) {
   return {
     center: [camera.lng, camera.lat],
-    zoom: zoomForDistance(camera.distance, heightPx, camera.lat),
+    zoom: zoomForDistance(camera.distance, heightPx, camera.lat, fovDeg),
     pitch: Math.min(maxPitch, Math.max(0, camera.pitch)),
     bearing: camera.bearing,
     ...camera.elevation !== void 0 ? { elevation: camera.elevation } : {}
   };
 }
-function cameraOfMapView(view, heightPx) {
+function cameraOfMapView(view, heightPx, fovDeg) {
   return {
     lng: view.lng,
     lat: view.lat,
-    distance: distanceForZoom(view.zoom, heightPx, view.lat),
+    distance: distanceForZoom(view.zoom, heightPx, view.lat, fovDeg),
     pitch: view.pitch,
     bearing: view.bearing,
     ...view.elevation !== void 0 ? { elevation: view.elevation } : {}
   };
 }
+var MAX_FRAME_S = 0.25;
 var browserFrames = {
   request: (callback) => globalThis.requestAnimationFrame(callback),
   cancel: (id) => globalThis.cancelAnimationFrame(id)
 };
 var INTERRUPTS = ["pointerdown", "wheel", "touchstart", "keydown"];
-function timelineOnMap(map, script, groundAtOption) {
+function timelineOnMap(map, script, groundAtOption, fovDeg) {
   const c = map.getCenter();
   const heightPx = map.getCanvas().clientHeight;
   const terrain = !!map.getTerrain?.() && !!map.queryTerrainElevation && !!map.getCenterElevation;
-  const eyes = script.shots.some((s) => s.type === "eye");
+  const eyes = script.shots.some((s) => s.type === "eye" || s.type === "poses");
   const ownsHeight = (terrain || !!groundAtOption || eyes) && !!map.setCenterClampedToGround;
   const wasClamped = map.getCenterClampedToGround?.() ?? true;
   const groundAt = !ownsHeight ? void 0 : groundAtOption ?? (terrain ? (lng, lat) => map.queryTerrainElevation({ lng, lat }) : () => 0);
   const startElevation = !ownsHeight ? void 0 : groundAtOption ? groundAtOption(c.lng, c.lat) ?? map.getCenterElevation?.() ?? 0 : map.getCenterElevation?.() ?? 0;
   const view = { lng: c.lng, lat: c.lat, zoom: map.getZoom(), pitch: map.getPitch(), bearing: map.getBearing(), ...startElevation !== void 0 ? { elevation: startElevation } : {} };
-  const timeline = buildTimeline(script.shots, cameraOfMapView(view, heightPx), heightPx, groundAt);
+  const timeline = buildTimeline(script.shots, cameraOfMapView(view, heightPx, fovDeg === void 0 ? void 0 : map.getVerticalFieldOfView?.()), heightPx, groundAt);
   if (ownsHeight) map.setCenterClampedToGround(false);
   return { timeline, restore: () => {
     if (ownsHeight) map.setCenterClampedToGround(wasClamped);
   } };
 }
-function zoomWarning(timeline, heightPx, maxZoom, dt = 0.5) {
+function zoomWarning(timeline, heightPx, maxZoom, dt = 0.5, fovDeg) {
   if (maxZoom === void 0) return void 0;
   let needed = -Infinity;
   for (let t = 0; t <= timeline.duration; t += dt) {
     const c = sampleTimeline(timeline, t).camera;
-    needed = Math.max(needed, zoomForDistance(c.distance, heightPx, c.lat));
+    needed = Math.max(needed, zoomForDistance(c.distance, heightPx, c.lat, fovDeg));
   }
   if (!(needed > maxZoom + 0.01)) return void 0;
   return `the tour needs zoom ${needed.toFixed(1)} but the map's maxZoom is ${maxZoom}: where it is closer than that the camera stands farther back; create the map with maxZoom ${Math.ceil(needed)} or more`;
 }
 function playShots(map, script, options = {}) {
-  const { timeline, restore } = timelineOnMap(map, script, options.groundAt);
+  const fov = options.fov_deg;
+  if (fov !== void 0 && !map.setVerticalFieldOfView) throw new Error("fov_deg: this map has no setVerticalFieldOfView");
+  if (fov !== void 0 && !(fov >= FOV_RANGE_DEG[0] && fov <= FOV_RANGE_DEG[1])) throw new Error(`fov_deg must be between ${FOV_RANGE_DEG[0]} and ${FOV_RANGE_DEG[1]}`);
+  const { timeline, restore } = timelineOnMap(map, script, options.groundAt, fov);
   const container = map.getContainer();
   const frames = options.frames ?? browserFrames;
-  const tooClose = zoomWarning(timeline, map.getCanvas().clientHeight, map.getMaxZoom?.());
+  const tooClose = zoomWarning(timeline, map.getCanvas().clientHeight, map.getMaxZoom?.(), void 0, fov);
   if (tooClose) (options.onWarning ?? ((m) => globalThis.console?.warn(`michiyuki: ${m}`)))(tooClose);
   let frame = 0, last, rate = finiteRate(options.rate ?? 1), shown = -1, ended = false, lastAhead = -Infinity;
   let time = rate < 0 ? timeline.duration : 0;
@@ -898,7 +1228,7 @@ function playShots(map, script, options = {}) {
   for (const type of INTERRUPTS) container.addEventListener(type, onUser, { capture: true });
   const tick = (now) => {
     if (ended) return;
-    time = Math.min(timeline.duration, Math.max(0, time + (last === void 0 ? 0 : (now - last) / 1e3 * rate)));
+    time = Math.min(timeline.duration, Math.max(0, time + (last === void 0 ? 0 : Math.min(MAX_FRAME_S, (now - last) / 1e3) * rate)));
     last = now;
     const { camera, index } = sampleTimeline(timeline, time);
     if (index !== shown && index >= 0) {
@@ -909,10 +1239,11 @@ function playShots(map, script, options = {}) {
     if (options.onAhead && now - lastAhead >= (options.aheadEvery ?? 500)) {
       lastAhead = now;
       const h = map.getCanvas().clientHeight, maxPitch = map.getMaxPitch();
-      const views = rate === 0 ? [] : (options.ahead ?? [1.5, 3]).map((dt) => time + dt * rate).filter((t) => t > 0 && t < timeline.duration).map((t) => mapViewOf(sampleTimeline(timeline, t).camera, h, maxPitch));
+      const views = rate === 0 ? [] : (options.ahead ?? [1.5, 3]).map((dt) => time + dt * rate).filter((t) => t > 0 && t < timeline.duration).map((t) => mapViewOf(sampleTimeline(timeline, t).camera, h, maxPitch, fov));
       if (views.length > 0) options.onAhead(views);
     }
-    map.jumpTo(mapViewOf(camera, map.getCanvas().clientHeight, map.getMaxPitch()));
+    if (fov !== void 0 && map.getVerticalFieldOfView?.() !== fov) map.setVerticalFieldOfView(fov);
+    map.jumpTo(mapViewOf(camera, map.getCanvas().clientHeight, map.getMaxPitch(), fov));
     if (time >= timeline.duration && rate > 0) {
       end("done");
       return;
@@ -970,31 +1301,31 @@ var DEFAULT_PITCH_DEG = 70;
 var DEFAULT_MAX_GROUND_FLOW = 0.5;
 var SEA_BEARING_STEP_DEG = 5;
 var EASE_IN_OUT_PEAK = 3;
-var DEG3 = Math.PI / 180;
+var DEG4 = Math.PI / 180;
 var EARTH_RADIUS_M2 = 6378137;
 function local(o, p) {
-  return [(p[0] - o.lng) * DEG3 * EARTH_RADIUS_M2 * Math.cos(o.lat * DEG3), (p[1] - o.lat) * DEG3 * EARTH_RADIUS_M2];
+  return [(p[0] - o.lng) * DEG4 * EARTH_RADIUS_M2 * Math.cos(o.lat * DEG4), (p[1] - o.lat) * DEG4 * EARTH_RADIUS_M2];
 }
 function unlocal(o, e, n) {
-  return [o.lng + e / (DEG3 * EARTH_RADIUS_M2 * Math.cos(o.lat * DEG3)), o.lat + n / (DEG3 * EARTH_RADIUS_M2)];
+  return [o.lng + e / (DEG4 * EARTH_RADIUS_M2 * Math.cos(o.lat * DEG4)), o.lat + n / (DEG4 * EARTH_RADIUS_M2)];
 }
 function geodesicM(a, b) {
-  const lat1 = a[1] * DEG3, lat2 = b[1] * DEG3;
-  const dLat = lat2 - lat1, dLng = (b[0] - a[0]) * DEG3;
+  const lat1 = a[1] * DEG4, lat2 = b[1] * DEG4;
+  const dLat = lat2 - lat1, dLng = (b[0] - a[0]) * DEG4;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
   return 2 * EARTH_RADIUS_M2 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 function geodesicPoint(a, b, f) {
   if (f <= 0) return [a[0], a[1]];
   if (f >= 1) return [b[0], b[1]];
-  const lat1 = a[1] * DEG3, lat2 = b[1] * DEG3, dLng = (b[0] - a[0]) * DEG3;
+  const lat1 = a[1] * DEG4, lat2 = b[1] * DEG4, dLng = (b[0] - a[0]) * DEG4;
   const d = geodesicM(a, b) / EARTH_RADIUS_M2;
   if (d < 1e-12) return [a[0], a[1]];
   const s = Math.sin(d), wa = Math.sin((1 - f) * d) / s, wb = Math.sin(f * d) / s;
   const x = wa * Math.cos(lat1) + wb * Math.cos(lat2) * Math.cos(dLng);
   const y = wb * Math.cos(lat2) * Math.sin(dLng);
   const z = wa * Math.sin(lat1) + wb * Math.sin(lat2);
-  return [a[0] + Math.atan2(y, x) / DEG3, Math.atan2(z, Math.hypot(x, y)) / DEG3];
+  return [a[0] + Math.atan2(y, x) / DEG4, Math.atan2(z, Math.hypot(x, y)) / DEG4];
 }
 function centroid(ring) {
   const o = { lng: ring[0][0], lat: ring[0][1] };
@@ -1038,25 +1369,25 @@ function fillOf(view, ring, by = "frame") {
   }
   return by === "width" ? (x1 - x0) / view.width : Math.max((x1 - x0) / view.width, (y1 - y0) / view.height);
 }
-function distanceForFill(look, centreZ, bearing, pitch, ring, fill, width, height, by = "frame") {
-  const view = (zoom) => ({ lng: look.lng, lat: look.lat, zoom, bearing, pitch, width, height, centreZ });
+function distanceForFill(look, centreZ, bearing, pitch, ring, fill, width, height, by = "frame", fovDeg) {
+  const view = (zoom) => ({ lng: look.lng, lat: look.lat, zoom, bearing, pitch, width, height, centreZ, fov_deg: fovDeg });
   let lo = 6, hi = 22;
   for (let i = 0; i < 60; i++) {
     const mid = (lo + hi) / 2;
     if (fillOf(view(mid), ring, by) < fill) lo = mid;
     else hi = mid;
   }
-  return distanceForZoom((lo + hi) / 2, height, look.lat);
+  return distanceForZoom((lo + hi) / 2, height, look.lat, fovDeg);
 }
 function place(look, centreZ, bearing, pitch, ring, fill, ctx) {
-  const distance = distanceForFill(look, centreZ, bearing, pitch, ring, fill, ctx.width, ctx.height);
-  const r = distance * Math.sin(pitch * DEG3);
-  const cameraAt = unlocal(look, -Math.sin(bearing * DEG3) * r, -Math.cos(bearing * DEG3) * r);
+  const distance = distanceForFill(look, centreZ, bearing, pitch, ring, fill, ctx.width, ctx.height, "frame", ctx.fov_deg);
+  const r = distance * Math.sin(pitch * DEG4);
+  const cameraAt = unlocal(look, -Math.sin(bearing * DEG4) * r, -Math.cos(bearing * DEG4) * r);
   let sea = 0;
   const n = 24;
   for (let i = 0; i < n; i++) {
     const k = 1 - (i + 0.5) / n / 2;
-    const p = unlocal(look, -Math.sin(bearing * DEG3) * r * k, -Math.cos(bearing * DEG3) * r * k);
+    const p = unlocal(look, -Math.sin(bearing * DEG4) * r * k, -Math.cos(bearing * DEG4) * r * k);
     if (ctx.isSea(p[0], p[1])) sea++;
   }
   return { bearing, pitch, distance, cameraAt, overSea: ctx.isSea(cameraAt[0], cameraAt[1]), seaShare: sea / n };
@@ -1083,23 +1414,23 @@ function seaBearing(look, centreZ, pitch, ring, fill, ctx) {
   return tried[(bestStart + Math.floor((bestLen - 1) / 2)) % n];
 }
 function dollyDuration(d0, d1, maxGroundFlow, pitchDeg) {
-  return Math.ceil(EASE_IN_OUT_PEAK * Math.abs(Math.log(d1 / d0)) / (maxGroundFlow * Math.cos(pitchDeg * DEG3)) * 10) / 10;
+  return Math.ceil(EASE_IN_OUT_PEAK * Math.abs(Math.log(d1 / d0)) / (maxGroundFlow * Math.cos(pitchDeg * DEG4)) * 10) / 10;
 }
 function bearingTo(a, b) {
   const [e, n] = local({ lng: a[0], lat: a[1] }, b);
-  return (Math.atan2(e, n) / DEG3 % 360 + 360) % 360;
+  return (Math.atan2(e, n) / DEG4 % 360 + 360) % 360;
 }
 function distanceTo(a, b) {
   const [e, n] = local({ lng: a[0], lat: a[1] }, b);
   return Math.hypot(e, n);
 }
 function toward(p, bearing, d) {
-  const q = unlocal({ lng: p[0], lat: p[1] }, Math.sin(bearing * DEG3) * d, Math.cos(bearing * DEG3) * d);
+  const q = unlocal({ lng: p[0], lat: p[1] }, Math.sin(bearing * DEG4) * d, Math.cos(bearing * DEG4) * d);
   return [+q[0].toFixed(6), +q[1].toFixed(6)];
 }
 function fillAt(look, centreZ, bearing, r, h, ring, ctx, by = "frame") {
-  const distance = Math.hypot(r, h), pitch = Math.atan2(r, h) / DEG3;
-  return fillOf({ lng: look.lng, lat: look.lat, zoom: zoomForDistance(distance, ctx.height, look.lat), bearing, pitch, width: ctx.width, height: ctx.height, centreZ }, ring, by);
+  const distance = Math.hypot(r, h), pitch = Math.atan2(r, h) / DEG4;
+  return fillOf({ lng: look.lng, lat: look.lat, zoom: zoomForDistance(distance, ctx.height, look.lat, ctx.fov_deg), bearing, pitch, width: ctx.width, height: ctx.height, centreZ, fov_deg: ctx.fov_deg }, ring, by);
 }
 function radiusForFillAtHeight(look, centreZ, bearing, h, ring, fill, ctx, by = "frame") {
   let lo = Math.log(5), hi = Math.log(5e4);
@@ -1111,12 +1442,12 @@ function radiusForFillAtHeight(look, centreZ, bearing, h, ring, fill, ctx, by = 
   return Math.exp((lo + hi) / 2);
 }
 function sightOf(look, bearing, r, ctx) {
-  const cameraAt = unlocal(look, -Math.sin(bearing * DEG3) * r, -Math.cos(bearing * DEG3) * r);
+  const cameraAt = unlocal(look, -Math.sin(bearing * DEG4) * r, -Math.cos(bearing * DEG4) * r);
   let sea = 0;
   const n = 24;
   for (let i = 0; i < n; i++) {
     const k = 1 - (i + 0.5) / n / 2;
-    const p = unlocal(look, -Math.sin(bearing * DEG3) * r * k, -Math.cos(bearing * DEG3) * r * k);
+    const p = unlocal(look, -Math.sin(bearing * DEG4) * r * k, -Math.cos(bearing * DEG4) * r * k);
     if (ctx.isSea(p[0], p[1])) sea++;
   }
   return { cameraAt, overSea: ctx.isSea(cameraAt[0], cameraAt[1]), seaShare: sea / n };
@@ -1141,11 +1472,11 @@ var STRUCTURE_FAR = 12;
 var STRUCTURE_NEAR = 6;
 function eyeDuration(a, b, rise, speed, pace) {
   const way = Math.hypot(distanceTo([a.lng, a.lat], [b.lng, b.lat]), Math.abs(b.alt - a.alt) + 2 * rise);
-  const turn2 = Math.abs(((b.bearing - a.bearing) % 360 + 540) % 360 - 180), tilt = Math.abs(b.pitch - a.pitch);
+  const turn3 = Math.abs(((b.bearing - a.bearing) % 360 + 540) % 360 - 180), tilt = Math.abs(b.pitch - a.pitch);
   const t = Math.max(
     EASE_IN_OUT_PEAK * way / (speed * pace),
     Math.sqrt(12 * way / (EYE_LIMITS.accel_mps2 * pace * pace)),
-    EASE_IN_OUT_PEAK * turn2 / (EYE_LIMITS.bearing_dps * pace),
+    EASE_IN_OUT_PEAK * turn3 / (EYE_LIMITS.bearing_dps * pace),
     EASE_IN_OUT_PEAK * tilt / (EYE_LIMITS.pitch_dps * pace)
   );
   return Math.ceil(t * 10 - 1e-9) / 10;
@@ -1159,7 +1490,7 @@ function framingAlong(keys, a) {
   const k0 = keys[i - 1], k1 = keys[i];
   const u = k1.a > k0.a ? Math.min(1, Math.max(0, (a - k0.a) / (k1.a - k0.a))) : 1, e = u * u * (3 - 2 * u);
   const h = k0.h + (k1.h - k0.h) * e, p = k0.p + (k1.p - k0.p) * e;
-  return { h, p, lead: h * Math.tan(p * DEG3), after: i };
+  return { h, p, lead: h * Math.tan(p * DEG4), after: i };
 }
 function followPath(line, keys, ctx, smoothM = FOLLOW_SMOOTH_M) {
   const o = { lng: line[0][0], lat: line[0][1] };
@@ -1213,7 +1544,7 @@ function followPath(line, keys, ctx, smoothM = FOLLOW_SMOOTH_M) {
     const s = arcS[i] - f.lead, before = gaze[gaze.length - 1];
     if (before && along > 0 && !error) {
       const advance = (s - before.s) / (arcS[i] - (before.s + before.lead));
-      if (advance < FOLLOW_CAMERA_ADVANCE[0] || advance > FOLLOW_CAMERA_ADVANCE[1]) error = `the framing changes too fast between points ${keys[f.after - 1].point} and ${keys[f.after].point} (the look-ahead goes from ${Math.round(keys[f.after - 1].h * Math.tan(keys[f.after - 1].p * DEG3))} to ${Math.round(keys[f.after].h * Math.tan(keys[f.after].p * DEG3))} m over ${Math.round(keys[f.after].a - keys[f.after - 1].a)} m of line)`;
+      if (advance < FOLLOW_CAMERA_ADVANCE[0] || advance > FOLLOW_CAMERA_ADVANCE[1]) error = `the framing changes too fast between points ${keys[f.after - 1].point} and ${keys[f.after].point} (the look-ahead goes from ${Math.round(keys[f.after - 1].h * Math.tan(keys[f.after - 1].p * DEG4))} to ${Math.round(keys[f.after].h * Math.tan(keys[f.after].p * DEG4))} m over ${Math.round(keys[f.after].a - keys[f.after - 1].a)} m of line)`;
     }
     gaze.push({ s, lead: f.lead, h: f.h });
   }
@@ -1336,9 +1667,9 @@ function compilePlan(plan, ctx) {
       h = beat.framing.height_m;
       r1 = radiusForFillAtHeight(look, centreZ, end, h, ring, fill, ctx, fillBy);
     } else {
-      const d = distanceForFill(look, centreZ, end, pitch0, ring, fill, ctx.width, ctx.height, fillBy);
-      h = d * Math.cos(pitch0 * DEG3);
-      r1 = d * Math.sin(pitch0 * DEG3);
+      const d = distanceForFill(look, centreZ, end, pitch0, ring, fill, ctx.width, ctx.height, fillBy, ctx.fov_deg);
+      h = d * Math.cos(pitch0 * DEG4);
+      r1 = d * Math.sin(pitch0 * DEG4);
     }
     const f = { look, centreZ, h: Math.round(h), r0: Math.round(r1), r1: Math.round(r1), start, end, sweep };
     frames.set(i, f);
@@ -1459,6 +1790,68 @@ function compilePlan(plan, ctx) {
         err("motion", i, "smooth_m must be positive");
         return;
       }
+      if (m.stops) {
+        const seconds2 = beat.timing?.duration_s;
+        if (!(seconds2 !== void 0 && seconds2 > 3)) {
+          err("timing", i, "a follow with stops needs timing.duration_s, more than 3 seconds");
+          return;
+        }
+        if (line.path.some((p2) => p2.length === 3)) {
+          err("motion", i, `line "${m.line}": a follow with stops takes its heights from the ground, not from the line`);
+          return;
+        }
+        const unused = ["speed_mps", "framing_at", "landmarks", "swing_s", "smooth_m"].filter((k2) => m[k2] !== void 0);
+        if (unused.length) warn("motion", i, `not used by a follow with stops: ${unused.join(", ")}`);
+        if (beat.timing?.pace !== void 0) warn("timing", i, "a follow with stops takes its duration_s; pace is not used");
+        const stops = [];
+        for (const q of m.stops) {
+          const s = plan.subjects[q.subject];
+          if (!s) {
+            err("subject", i, `stops: unknown subject "${q.subject}"`);
+            return;
+          }
+          if (!(q.hold_s > 0) || !(q.height_m > 0) || !((q.radius_m ?? 1) > 0)) {
+            err("motion", i, `stops: ${q.subject} needs a positive hold_s and height_m (and radius_m, when given)`);
+            return;
+          }
+          if (q.pass !== void 0 && !["sea", "land", "left", "right"].includes(q.pass)) {
+            err("motion", i, `stops: ${q.subject}: pass is sea, land, left or right`);
+            return;
+          }
+          const at2 = lookOf(s), st = s.structure ? standing(q.subject, i) : void 0;
+          if (s.structure && !st) return;
+          stops.push({ name: q.subject, at: [at2.lng, at2.lat], height: q.height_m, hold: q.hold_s, priority: q.priority ?? 0, ...q.pass ? { pass: q.pass } : {}, ...q.radius_m !== void 0 ? { radius: q.radius_m } : {}, ...st ? { alt: (st.foot + st.top) / 2 } : {} });
+        }
+        const f2 = timedFollow({ line: line.path, seconds: seconds2, height: h, pitch: pitch2, stops, ground: ctx.ground, isSea: ctx.isSea });
+        if (f2.dropped.length) warn("timing", i, `${seconds2} s do not hold every stop: dropped ${f2.dropped.join(", ")}`);
+        if (f2.flow > MAX_FLOW) warn("timing", i, `${Math.round(f2.length / 1e3)} km in ${seconds2} s goes by at ${f2.flow.toFixed(1)} heights per second (comfortable: ${MAX_FLOW} at most)`);
+        for (const name of f2.wrongSide) warn("motion", i, `${name}: the camera is not over the ${m.stops.find((q) => q.subject === name).pass} all the while it is held`);
+        for (const name of f2.hidden) warn("framing", i, `${name}: the ground hides it for part of the time it is held`);
+        if (f2.unknownGround) warn("motion", i, `the ground is unknown under ${f2.unknownGround} of ${f2.eyes.length} poses; the height of the one before is used`);
+        shots.push({ type: "poses", subject: beat.subject, intent: beat.purpose, step_s: f2.step_s, eyes: f2.eyes });
+        const e = f2.eyes[f2.eyes.length - 1], end2 = { lng: e[0], lat: e[1], alt: e[2], bearing: e[3], pitch: e[4] };
+        const c = cameraAtEye(end2, ctx.ground(e[0], e[1]) ?? 0);
+        reports.push({
+          beat: i,
+          motion: "follow",
+          look_at: [+c.lng.toFixed(6), +c.lat.toFixed(6)],
+          bearing: Math.round(end2.bearing),
+          pitch: round1(end2.pitch),
+          range_m: Math.round(c.distance),
+          height_m: h,
+          camera_at: [+e[0].toFixed(5), +e[1].toFixed(5)],
+          camera_over_sea: ctx.isSea(e[0], e[1]),
+          sea_share: 0,
+          fill: null,
+          duration_s: seconds2,
+          length_m: Math.round(f2.length),
+          min_clearance_m: Math.round(f2.minClearance),
+          stops: f2.stops,
+          top_m: Math.round(f2.top)
+        });
+        eye = end2;
+        return;
+      }
       if (beat.timing?.duration_s !== void 0) warn("timing", i, "a follow's seconds come from its speed; duration_s is not used (pace, speed_mps)");
       const along = [0];
       for (let k2 = 1; k2 < line.path.length; k2++) along.push(along[k2 - 1] + geodesicM(line.path[k2 - 1], line.path[k2]));
@@ -1486,7 +1879,7 @@ function compilePlan(plan, ctx) {
         return;
       }
       const first = keys[0], last = keys[keys.length - 1];
-      const lead = first.h * Math.tan(first.p * DEG3), leadEnd = last.h * Math.tan(last.p * DEG3);
+      const lead = first.h * Math.tan(first.p * DEG4), leadEnd = last.h * Math.tan(last.p * DEG4);
       const cap = m.speed_mps !== void 0 ? m.speed_mps * pace : Infinity;
       const step = f.length / (f.camera.length - 1), k50 = Math.max(1, Math.round(50 / step));
       const bend = f.camera.map((c, n) => n < k50 || n + k50 >= f.camera.length ? 0 : Math.abs(f.camera[n - k50] - 2 * c + f.camera[n + k50]) / (k50 * step) ** 2);
@@ -1541,9 +1934,9 @@ function compilePlan(plan, ctx) {
         look_at: end,
         bearing: Math.round(bearing),
         pitch: round1(last.p),
-        range_m: Math.round(last.h / Math.cos(last.p * DEG3)),
+        range_m: Math.round(last.h / Math.cos(last.p * DEG4)),
         height_m: last.h,
-        ...varies ? { framed: keys.map((q) => ({ point: q.point, height_m: q.h, pitch_deg: q.p, lead_m: Math.round(q.h * Math.tan(q.p * DEG3)) })) } : {},
+        ...varies ? { framed: keys.map((q) => ({ point: q.point, height_m: q.h, pitch_deg: q.p, lead_m: Math.round(q.h * Math.tan(q.p * DEG4)) })) } : {},
         camera_at: [+f.at[k][0].toFixed(5), +f.at[k][1].toFixed(5)],
         camera_over_sea: ctx.isSea(f.at[k][0], f.at[k][1]),
         sea_share: +sightOf({ lng: end[0], lat: end[1] }, bearing, leadEnd, ctx).seaShare.toFixed(2),
@@ -1659,7 +2052,7 @@ function compilePlan(plan, ctx) {
         motion: "travel",
         look_at: O,
         bearing: Math.round(b.start),
-        pitch: round1(Math.atan2(Le, b.h) / DEG3),
+        pitch: round1(Math.atan2(Le, b.h) / DEG4),
         range_m: Math.round(Math.hypot(Le, b.h)),
         height_m: b.h,
         camera_at: [+Qj[0].toFixed(5), +Qj[1].toFixed(5)],
@@ -1695,8 +2088,8 @@ function compilePlan(plan, ctx) {
       const path = Array.from({ length: n + 1 }, (_, k) => [...toward(S, f.start + 180 + sweep * k / n, f.r0 + (f.r1 - f.r0) * k / n), round1(f.centreZ)]);
       let length = 0;
       for (let k = 1; k < path.length; k++) length += distanceTo([path[k - 1][0], path[k - 1][1]], [path[k][0], path[k][1]]);
-      const cruise = Math.max(5, Math.round(bearingRate * pace * DEG3 * Math.max(f.r0, f.r1)));
-      const pitchEnd = Math.atan2(f.r1, f.h) / DEG3, pitchStart = Math.atan2(f.r0, f.h) / DEG3;
+      const cruise = Math.max(5, Math.round(bearingRate * pace * DEG4 * Math.max(f.r0, f.r1)));
+      const pitchEnd = Math.atan2(f.r1, f.h) / DEG4, pitchStart = Math.atan2(f.r0, f.h) / DEG4;
       shots.push({
         type: "track",
         subject: beat.subject,
@@ -1744,7 +2137,7 @@ function compilePlan(plan, ctx) {
       if (duration2 !== void 0 && duration2 < planned) warn("timing", i, `duration ${duration2} s is faster than the ground-flow limit allows (${planned} s); ${planned} s used`);
       duration2 = Math.max(duration2 ?? 0, planned);
       shots.push({ type: "crane", subject: beat.subject, intent: beat.purpose, look_at: prev.look, to: { alt_m: h1 }, duration_s: duration2, easing: "easeInOut" });
-      const pitch2 = Math.atan2(prev.r, h1) / DEG3;
+      const pitch2 = Math.atan2(prev.r, h1) / DEG4;
       const sight = sightOf(prev.look, prev.bearing, prev.r, ctx);
       reports.push({
         beat: i,
@@ -1844,14 +2237,14 @@ function compilePlan(plan, ctx) {
       bearing: p.bearing,
       pitch,
       range_m: range,
-      height_m: Math.round(range * Math.cos(pitch * DEG3)),
+      height_m: Math.round(range * Math.cos(pitch * DEG4)),
       camera_at: [+p.cameraAt[0].toFixed(5), +p.cameraAt[1].toFixed(5)],
       camera_over_sea: p.overSea,
       sea_share: +p.seaShare.toFixed(2),
       fill,
       duration_s: duration
     });
-    prev = { subject: beat.subject, look, bearing: p.bearing, pitch, distance: range, r: range * Math.sin(pitch * DEG3), h: range * Math.cos(pitch * DEG3) };
+    prev = { subject: beat.subject, look, bearing: p.bearing, pitch, distance: range, r: range * Math.sin(pitch * DEG4), h: range * Math.cos(pitch * DEG4) };
   });
   reports.forEach((r, k) => {
     const j = plan.beats[r.beat]?.timing?.join_s;
@@ -1881,23 +2274,43 @@ function zoomOfRange(range, heightPx, lat) {
 }
 
 // src/flight-log.ts
-var DEG4 = Math.PI / 180;
+var DEG5 = Math.PI / 180;
 var R = 6378137;
+var CUT_JUMP_M = 1;
+var CUT_TURN_DEG = 0.5;
+function placeOf(c, lng0, lat0) {
+  const le = (c.lng - lng0) * R * DEG5 * Math.cos(lat0 * DEG5), ln = (c.lat - lat0) * R * DEG5;
+  const h = c.distance * Math.sin(c.pitch * DEG5), v = c.distance * Math.cos(c.pitch * DEG5);
+  return { e: le - h * Math.sin(c.bearing * DEG5), n: ln - h * Math.cos(c.bearing * DEG5), up: (c.elevation ?? 0) + v, le, ln };
+}
+function cutAt(timeline, k) {
+  const before = timeline.segments[k - 1], after = timeline.segments[k];
+  if (timeline.joints?.some((j) => after.start > j.from && after.start < j.to)) return null;
+  const a = before.at(1), b = after.at(0);
+  const p = placeOf(a, a.lng, a.lat), q = placeOf(b, a.lng, a.lat);
+  const jump = Math.hypot(q.e - p.e, q.n - p.n, q.up - p.up);
+  const turned = Math.max(Math.abs(turn2(a.bearing, b.bearing)), Math.abs(b.pitch - a.pitch));
+  return jump > CUT_JUMP_M || turned > CUT_TURN_DEG ? { t: after.start, shot: k, jump, turn: turned } : null;
+}
 function sampleFlight(timeline, dt = 0.1) {
   const out = [];
   const first = sampleTimeline(timeline, 0).camera;
   const lat0 = first.lat, lng0 = first.lng;
-  const kx = R * DEG4 * Math.cos(lat0 * DEG4), ky = R * DEG4;
+  let shot = -1;
   for (let t = 0; t <= timeline.duration + 1e-9; t += dt) {
     const { camera: c, index } = sampleTimeline(timeline, t);
-    const le = (c.lng - lng0) * kx, ln = (c.lat - lat0) * ky;
-    const h = c.distance * Math.sin(c.pitch * DEG4), v = c.distance * Math.cos(c.pitch * DEG4);
-    out.push({ t, shot: index, e: le - h * Math.sin(c.bearing * DEG4), n: ln - h * Math.cos(c.bearing * DEG4), up: (c.elevation ?? 0) + v, bearing: c.bearing, pitch: c.pitch, le, ln });
+    const cuts = [];
+    if (out.length) for (let k = shot + 1; k <= index; k++) {
+      const cut = cutAt(timeline, k);
+      if (cut) cuts.push(cut);
+    }
+    shot = index;
+    out.push({ t, shot: index, ...placeOf(c, lng0, lat0), bearing: c.bearing, pitch: c.pitch, ...cuts.length ? { cuts } : {} });
   }
   return out;
 }
-var turn = (a, b) => ((b - a) % 360 + 540) % 360 - 180;
-function flightStats(s, cutSpeed = 2e3) {
+var turn2 = (a, b) => ((b - a) % 360 + 540) % 360 - 180;
+function flightStats(s, cutSpeed = Infinity) {
   const n = s.length;
   if (n < 2) return { shots: [], cuts: [] };
   const dt = s[1].t - s[0].t;
@@ -1905,10 +2318,12 @@ function flightStats(s, cutSpeed = 2e3) {
   const cuts = [];
   for (let i = 1; i < n; i++) {
     const d = Math.hypot(s[i].e - s[i - 1].e, s[i].n - s[i - 1].n, s[i].up - s[i - 1].up);
-    const isCut = d / dt > cutSpeed;
+    const joints = s[i].cuts ?? [], fast = d / dt > cutSpeed;
+    const isCut = joints.length > 0 || fast;
     cut.push(isCut);
     speed.push(isCut ? NaN : d / dt);
-    if (isCut) cuts.push({ t: +s[i].t.toFixed(2), jump: Math.round(d) });
+    for (const c of joints) cuts.push({ t: +c.t.toFixed(2), shot: c.shot, jump: Math.round(c.jump), turn: +c.turn.toFixed(1) });
+    if (!joints.length && fast) cuts.push({ t: +s[i].t.toFixed(2), shot: s[i].shot, jump: Math.round(d), turn: +Math.abs(turn2(s[i - 1].bearing, s[i].bearing)).toFixed(1) });
   }
   const vel = (i) => [(s[i].e - s[i - 1].e) / dt, (s[i].n - s[i - 1].n) / dt, (s[i].up - s[i - 1].up) / dt];
   const acc = new Array(n).fill(NaN), accV = new Array(n);
@@ -1941,7 +2356,7 @@ function flightStats(s, cutSpeed = 2e3) {
       r.count++;
       if (Number.isFinite(acc[i])) r.maxAccel = Math.max(r.maxAccel, acc[i]);
       if (Number.isFinite(jerk[i])) r.maxJerk = Math.max(r.maxJerk, jerk[i]);
-      r.maxBearingRate = Math.max(r.maxBearingRate, Math.abs(turn(s[i - 1].bearing, s[i].bearing)) / dt);
+      r.maxBearingRate = Math.max(r.maxBearingRate, Math.abs(turn2(s[i - 1].bearing, s[i].bearing)) / dt);
       r.maxPitchRate = Math.max(r.maxPitchRate, Math.abs(s[i].pitch - s[i - 1].pitch) / dt);
       r.maxLookSpeed = Math.max(r.maxLookSpeed, Math.hypot(s[i].le - s[i - 1].le, s[i].ln - s[i - 1].ln) / dt);
     }
@@ -2125,8 +2540,8 @@ function lintTimeline(timeline, o) {
   const frames = [];
   for (let t = 0; t <= timeline.duration + 1e-9; t += dt) {
     const { camera, index } = sampleTimeline(timeline, t);
-    const v = mapViewOf(camera, o.height);
-    const view = { lng: v.center[0], lat: v.center[1], zoom: v.zoom, bearing: v.bearing, pitch: v.pitch, width: o.width, height: o.height, centreZ: v.elevation ?? 0 };
+    const v = mapViewOf(camera, o.height, void 0, o.fov_deg);
+    const view = { lng: v.center[0], lat: v.center[1], zoom: v.zoom, bearing: v.bearing, pitch: v.pitch, width: o.width, height: o.height, centreZ: v.elevation ?? 0, fov_deg: o.fov_deg };
     frames.push({ t: +t.toFixed(3), shot: index, lng: +view.lng.toFixed(5), lat: +view.lat.toFixed(5), ...checkFrame(view, o) });
   }
   return { frames, shots: summarize(frames), diagnostics: diagnose(frames, o) };
@@ -2200,7 +2615,7 @@ function defaultStart(shots, reports, height) {
   const r = reports[0];
   if (r) return cameraOfMapView({ lng: r.look_at[0], lat: r.look_at[1], zoom: zoomForDistance(r.range_m, height, r.look_at[1]), bearing: r.bearing, pitch: r.pitch }, height);
   const s = shots[0];
-  const at2 = s === void 0 ? { lng: 0, lat: 0 } : s.type === "track" ? { lng: s.path[0][0], lat: s.path[0][1] } : s.type === "traverse" ? s.from_look_at ?? s.to_look_at : s.type === "eye" ? s.from ?? s.to : s.look_at;
+  const at2 = s === void 0 ? { lng: 0, lat: 0 } : s.type === "track" ? { lng: s.path[0][0], lat: s.path[0][1] } : s.type === "traverse" ? s.from_look_at ?? s.to_look_at : s.type === "eye" ? s.from ?? s.to : s.type === "poses" ? { lng: s.eyes[0][0], lat: s.eyes[0][1] } : s.look_at;
   return cameraOfMapView({ lng: at2.lng, lat: at2.lat, zoom: 15, bearing: 0, pitch: 60 }, height);
 }
 function compileTour(input, o) {
@@ -2210,6 +2625,7 @@ function compileTour(input, o) {
     const result = compilePlan(input, {
       width: o.viewport.width,
       height: o.viewport.height,
+      fov_deg: o.viewport.fov_deg,
       ground: world.ground ?? (() => null),
       isSea: world.isSea ?? (() => false),
       ...world.top ? { top: world.top } : {}
@@ -2240,10 +2656,23 @@ function compileTour(input, o) {
       const notChecked = [];
       let lint = null;
       const ground = world.ground;
-      if (ground) lint = lintTimeline(timeline, { width: o.viewport.width, height: o.viewport.height, ground, hasData: world.hasData ?? (() => true), ...world.isSea ? { isSea: world.isSea } : {} });
+      if (ground) lint = lintTimeline(timeline, { width: o.viewport.width, height: o.viewport.height, fov_deg: o.viewport.fov_deg, ground, hasData: world.hasData ?? (() => true), ...world.isSea ? { isSea: world.isSea } : {} });
       else notChecked.push("clearance");
       if (!ground || !world.hasData) notChecked.push("data-edge");
-      return { flight, turning, over, lint, diagnostics: lint?.diagnostics ?? [], notChecked };
+      const cuts = flight.cuts.map((c) => {
+        const at2 = sampleTimeline(timeline, c.t).camera;
+        return {
+          severity: "warning",
+          check: "cut",
+          shot: c.shot,
+          at: [+at2.lng.toFixed(5), +at2.lat.toFixed(5)],
+          from: c.t,
+          to: c.t,
+          worst: c.jump,
+          message: `the camera jumps ${c.jump} m and turns ${c.turn} degrees between shots; the step is left out of speeds and turning rates`
+        };
+      });
+      return { flight, turning, over, lint, diagnostics: [...lint?.diagnostics ?? [], ...cuts], notChecked };
     }
   };
 }
@@ -2451,16 +2880,16 @@ function describeTiles(status) {
 }
 
 // src/tour-track.ts
-var DEG5 = Math.PI / 180;
-var M_PER_DEG2 = EARTH_CIRCUMFERENCE_METRES / 360;
+var DEG6 = Math.PI / 180;
+var M_PER_DEG3 = EARTH_CIRCUMFERENCE_METRES / 360;
 function trackPointAt(timeline, t) {
   const c = sampleTimeline(timeline, t).camera;
-  const out = c.distance * Math.sin(c.pitch * DEG5), base = c.elevation ?? 0;
+  const out = c.distance * Math.sin(c.pitch * DEG6), base = c.elevation ?? 0;
   return {
     t,
-    lng: c.lng - out * Math.sin(c.bearing * DEG5) / (M_PER_DEG2 * Math.cos(c.lat * DEG5)),
-    lat: c.lat - out * Math.cos(c.bearing * DEG5) / M_PER_DEG2,
-    up: base + c.distance * Math.cos(c.pitch * DEG5),
+    lng: c.lng - out * Math.sin(c.bearing * DEG6) / (M_PER_DEG3 * Math.cos(c.lat * DEG6)),
+    lat: c.lat - out * Math.cos(c.bearing * DEG6) / M_PER_DEG3,
+    up: base + c.distance * Math.cos(c.pitch * DEG6),
     look: { lng: c.lng, lat: c.lat, up: base }
   };
 }
@@ -2470,6 +2899,8 @@ function tourTrack(timeline, step = 0.2, max = 6e3) {
 }
 export {
   CANOPY_M,
+  CUT_JUMP_M,
+  CUT_TURN_DEG,
   DEFAULT_CLEARANCE_M,
   DEFAULT_LIMITS,
   DEFAULT_MAX_BEARING_RATE_DPS,
@@ -2485,12 +2916,15 @@ export {
   FOLLOW_STEP_M,
   FOLLOW_VERTICAL_ACCEL,
   FOV,
+  FOV_RANGE_DEG,
   GROUND_STEP_M,
+  MAX_FRAME_S,
   OWN_REACH_RELEASE,
   PLAYBACK_RATES,
   POI_MAX_PITCH_DEG,
   POI_SMOOTH_DT_S,
   POI_SMOOTH_S,
+  POSES_CURVE_M,
   REVISION_WORDS,
   SEA_BEARING_STEP_DEG,
   STRUCTURE_FAR,

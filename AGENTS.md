@@ -18,7 +18,7 @@ tobe で作業するAIのための決まりと手順。使い方、仕組み、�
 - **勝手に選ばない。** 同じ名前がいくつもあって、飛び抜けて知られた所も近い所もない、つながらない、速すぎるときは、理由と直し方を出して止まる。
 - **気象通報は、ふだんの飛行に出さない。** 出すのは /tsuho/ だけ。原稿の言葉は変えない。
 - **日本語と英語の両方で動く。** 画面の言葉、止まる理由、生成AIへの説明は、いつも両方を直す。/tsuho/ だけは、いつも日本語（持ち主の指示）。
-- **[michiyuki](https://github.com/dwg7/michiyuki) など、ほかのリポジトリは変えない。** `vendor/michiyuki.js` は写しなので、手で直さない。改善案は [docs/michiyuki-prompt.md](docs/michiyuki-prompt.md) に書く。
+- **[michiyuki](https://github.com/dwg7/michiyuki) など、ほかのリポジトリのコードは変えない。** `vendor/` は写しなので、手で直さない。michiyuki への改善案は、[issue](https://github.com/dwg7/michiyuki/issues) に書く（持ち主の許しあり、2026-12-25）。同じ内容がないか先に確かめ、困った実例、michiyuki だけで動く再現、数字の受入条件を入れる。作り方は任せる。
 
 ## 書き方
 
@@ -48,6 +48,12 @@ tobe で作業するAIのための決まりと手順。使い方、仕組み、�
 - `src/prompt/` を変えたら、生成AIに書かせたリンクを `test/written/claude.txt` に足す。本数は `test/ask.test.js` にも書いてある。
 - `src/coast.json` は最初の一本だけのデータ。ほかの海岸の道は `data/shore/` を使う。
 - 端末に残った古いデータを避ける印は、`build.mjs` が、並べてあるファイルの中身から作る。`data/` の、そこにないファイルだけを変えたときは、印が変わらない。並びに足す。
+
+## michiyuki の新しい版を入れる
+
+1. CHANGELOG.md を読み、`dist/michiyuki.js` と `dist/maplibre.js` を `vendor/` に写す。今の版は docs/status.md。
+2. 同じ頼みで、前の版と、位置、向き、採点（`npm run judge`、`node tools/tour.mjs`）を比べる。
+3. 同じか良くなる部品だけを使い、重なった tobe のコードを消す。悪くなる部品は使わず、数字を issue に書く。
 
 ## 公開する
 

@@ -40,3 +40,4 @@ test('along の見どころは、回らずに線の上のまま低く通る', ()
   assert.equal(f.sights[1].kind, undefined); assert.ok(m.heights[Math.round((c.from + c.to) / 2 / m.step)] < 1.6);
   assert.ok(m.eyes.slice(80).every(([, lat]) => Math.abs(lat - 42.5) * 111 < 0.5));
 });
+test('軌道は途切れず、michiyuki の検査でも、つなぎ目の飛びがない', () => { const { flight: f } = tour.check(); assert.equal(f.cuts.length, 0); assert.ok(f.shots[0].maxBearingRate <= 60); });
