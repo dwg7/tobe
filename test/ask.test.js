@@ -29,7 +29,7 @@ test('地名は、どの言い方でも同じ所に着く', () => {
   for (const n of ['府中', '美浜町', '大島']) assert.equal(at(n), 'many', n);
 });
 test('飛べない頼みは、理由を出して止まる', async () => {
-  for (const [w, q] of [['cut', '#from-Nemuro/to-Wakkanai'], ['missing', '#from-Nemuro/fly'], ['unknown', '#from-Nemurro/to-Wakkanai/fly'], ['unknown', '#from-Paris/to-Wakkanai/fly'], ['many', '#府中から/東京まで/飛べ'], ['inland', '#松本市から/東京まで/海岸線を/飛べ'], ['apart', '#青森から/函館まで/海岸線を/飛べ'], ['sec?', '#根室から/稚内まで/5秒で/飛べ'], ['way?', '#根室から/稚内まで/川に沿って/飛べ'], ['rail', '#札幌から白老までJRで飛べ'], ['rail', '#from-Sapporo/to-Shiraoi/by-rail/fly'], ['nowhere', '#根室から/根室まで/飛べ'], ['garbled', '#%E6%A0/%E7%A8%9A%E5%86%85/fly']]) assert.ok((await why(q)).split(',').includes(w), q + ' ' + await why(q));
+  for (const [w, q] of [['cut', '#from-Nemuro/to-Wakkanai'], ['missing', '#from-Nemuro/fly'], ['unknown', '#from-Nemurro/to-Wakkanai/fly'], ['unknown', '#from-Paris/to-Wakkanai/fly'], ['many', '#府中から/東京まで/飛べ'], ['inland', '#松本市から/東京まで/海岸線を/飛べ'], ['apart', '#青森から/函館まで/海岸線を/飛べ'], ['sec?', '#根室から/稚内まで/5秒で/飛べ'], ['way?', '#根室から/稚内まで/川に沿って/飛べ'], ['nowhere', '#根室から/根室まで/飛べ'], ['garbled', '#%E6%A0/%E7%A8%9A%E5%86%85/fly']]) assert.ok((await why(q)).split(',').includes(w), q + ' ' + await why(q));
 });
 test('近い名前を示す', async () => { const { wrong } = await plan('#from-Nemurro/to-Wakanai/fly'); assert.deepEqual(wrong.map((w) => w.list[0].ja), ['根室市', '稚内市']); });
 test('寄れない見どころは飛ばして、道は飛ぶ', async () => { const r = await plan('#根室から/富士山/どこか/知床岬/稚内まで/海岸線を/飛べ'); assert.deepEqual(r.plan.sights.map((s) => s.name.ja), ['根室', '知床岬', '稚内']); assert.deepEqual(r.skipped.map((s) => s.ja ?? s), ['どこか', '富士山']); });
@@ -37,7 +37,7 @@ test('見どころがなければ、道のそばから選ぶ', async () => { con
 test('同じ名前の見どころは、道に近いほう', async () => { const { plan: p } = await plan('#from-Matsumoto/Mt.-Yari/Tateyama/to-Toyama/fly'); assert.deepEqual(p.sights.slice(1, 3).map((s) => s.name.ja), ['槍ヶ岳', '立山']); });
 test('速すぎる頼みには、飛べる秒数を答える', async () => { const q = '#from-Aomori/to-Shimonoseki/along-the-coast/in-20-seconds/fly', { plan: p } = await plan(q), need = await short(p, async (seconds) => (await planOf({ ...read(q), seconds }, book, (n) => load(`shore/${n}.json`))).plan); assert.ok(need > 20 && need <= 120, need); });
 test('生成AIが書いたリンクは、ぜんぶ飛べる', async () => {
-  const links = readFileSync(new URL('written/claude.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^#[^# ]/.test(l)); assert.equal(links.length, 100);
+  const links = readFileSync(new URL('written/claude.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^#[^# ]/.test(l)); assert.equal(links.length, 140);
   for (const q of links) { const r = await plan(q); assert.ok(r.plan, q); assert.equal(await short(r.plan, () => null), null, q); }
 });
 test('直し方は、一押しで飛べるリンクにもする', async () => {
@@ -66,7 +66,7 @@ test('線路は、ふつうに乗る道を通り、途中の駅で道筋を選�
   assert.deepEqual(await passes('#岡山から/高知まで/JRで/飛べ', [133.8100, 34.4600]), [true]);                  // 瀬戸大橋の北
 });
 test('線路で行けない頼みは、理由と直し方を出して止まる', async () => {
-  for (const [w, q] of [['nostation', '#札幌から/那覇まで/JRで/飛べ'], ['norail', '#札幌から/那覇空港まで/鉄道で/飛べ'], ['many', '#府中から/東京まで/鉄道で/飛べ'], ['way?', '#札幌から/白老まで/室蘭本線で/飛べ'], ['nowhere', '#東京から/東京まで/JRで/飛べ'], ['unknown', '#from-Paris/to-Sapporo/by-JR/fly']]) {
+  for (const [w, q] of [['nostation', '#札幌から/那覇まで/JRで/飛べ'], ['norail', '#札幌から/那覇空港まで/鉄道で/飛べ'], ['many', '#from-Hiroshima/to-Fuchu/by-JR/fly'], ['way?', '#札幌から/白老まで/室蘭本線で/飛べ'], ['nowhere', '#東京から/東京まで/JRで/飛べ'], ['unknown', '#from-Paris/to-Sapporo/by-JR/fly']]) {
     assert.equal(await why(q), w, q); const r = await plan(q); for (const { href } of fixes(r.wrong, 'ja', read(q))) assert.ok((await plan(href)).plan, href);
   }
 });

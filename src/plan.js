@@ -1,6 +1,7 @@
 // 計画: 頼みの地名を場所に、道を線に直す。飛べない頼みは、理由と直し方にして返す(画面も時刻の割り振りも知らない)。
 import { write } from './ask.js';
 import { labelOf } from './place.js';
+import STOPS from './stops.js';
 import { coastal, direct, tracked } from './route.js';
 const RAIL = { jr: 'JR', train: '鉄道', shinkansen: '新幹線' };
 const same = (a, b) => a.id === b.id || a.ja === b.ja && a.pref === b.pref;
@@ -50,6 +51,7 @@ function byRail(ask, book, rails) {
   const look = (text) => {
     const pref = prefs.find((n) => text.startsWith(n) && text.length > n.length), name = pref ? text.slice(pref.length) : text, shin = /^shin[\s-]+(.+)$/i.exec(text);
     const list = rails.find(name, by).map((s) => dress(s, book)).filter((s) => !pref || s.pref === pref); if (list.length) return { list };
+    const flat = (s) => s.toLowerCase().replace(/[^a-z]|(?:station|sta)$/g, ''), own = STOPS.find(([en]) => flat(en) === flat(text)), called = own && rails.find(own[1], by)[0]; if (called) return { list: [{ ...dress(called, book), roman: own[0], name: { ja: called.ja, en: own[0] } }] };
     if (shin) { const p = book.find(shin[1]).place, s = p && rails.find(`新${p.name.ja}`, by)[0]; if (s) return { list: [{ ...dress(s, book), name: { ja: s.ja, en: `Shin-${p.name.en}` } }] }; }
     const r = book.find(text.replace(/(?:駅|[\s-]+sta(?:tion)?)$/i, '')); if (!r.place) return { list: [], r };
     const s = rails.near(r.place.at, by, [r.place.name.ja, r.place.ja]); return { list: s ? [dress(s, book, r.place)] : [], r, place: r.place };
@@ -81,11 +83,13 @@ function byRail(ask, book, rails) {
   }
   const r = rails.route(from, to, stops, by); if (!r) return { wrong: [{ why: 'norail', a: from, b: to, by, air: known() }] };
   const way = tracked(r.line, sights.filter((s, i) => !same(s, from) && !same(s, to) && sights.findIndex((x) => same(x, s)) === i)), seconds = lasting(ask)(way.km);
-  skipped.push(...way.astray.map((p) => p.name));
+  // 駅や町は、線路が通る所だけ。山や湖は、車窓から見える近さまで。
+  const passed = (p) => p.d <= (p.kind === 'town' ? 5 : 40); skipped.push(...[...way.astray, ...way.sights.filter((p) => !passed(p))].map((p) => p.name)); way.sights = way.sights.filter(passed);
   // 間が空くと、高く上がって線路が見えなくなる。空いた所には、沿線の町を足す。
   const more = scenic(way, book, from, to, seconds, true, 25).filter((p) => way.sights.every((s) => Math.abs(s.along - p.along) > 30));
   way.sights = [...way.sights, ...more].sort((a, b) => a.along - b.along);
-  const show = ({ name, at, kind }, act) => ({ name, at, kind, act: act === 'auto' && kind === 'town' ? 'along' : act }); // 町は、回らずに線路の上を通る
+  // 回らずに、線路の上を通る。離れた山や湖は、車窓のように、線路の上から見る。
+  const show = ({ name, at, kind, d }, act) => ({ name, at, kind, act: act === 'auto' ? 'along' : act, ...(act === 'auto' && kind !== 'town' && d > 1 ? { look: at } : {}) });
   return { plan: { seconds, style: ask.style, rail: by, track: r.line, line: way.line, land: null, km: Math.round(way.km), sights: [show(from, 'auto'), ...way.sights.map((s) => show(s, s.act)), show(to, 'auto')] }, skipped };
 }
 /** 駅を、地名と同じ形にする。place: もとになった町(あれば)。英語の名前は、同じ名前の町から借りる。 */

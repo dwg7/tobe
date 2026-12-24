@@ -57,7 +57,7 @@ export function direct(plan) {
     out = sights.map((s, i) => {
       const w = chosen.find((c) => c.i === i), base = { name: s.name, at: s.at };
       if (ends[i]) return { ...base, ...ends[i], ...(s.look || (stop && i === sights.length - 1) ? { look: s.look ?? s.at } : i === 0 ? { look: s.at, swing: [0.1, 1.8] } : {}) };
-      return w ? { ...base, ...(w.along ? { along: w.along } : { kind: w.turn, r: w.r }), height: w.height * k, stay: w.stay * stay } : base;
+      return w ? { ...base, ...(w.along ? { along: w.along, ...(s.look ? { look: s.look } : {}) } : { kind: w.turn, r: w.r }), height: w.height * k, stay: w.stay * stay } : base;
     });
     // 途中でどれだけ高く上がるか。流れが速すぎない、いちばん低い飛び方を選ぶ。
     const stops = out.map((s, i) => ({ u: where[i], h: s.height, stay: s.stay })).filter((s) => s.stay !== undefined);
