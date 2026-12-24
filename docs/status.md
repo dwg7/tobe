@@ -1,6 +1,6 @@
 # ここまでと、次（2026-12-25 3:20）
 
-公開中: https://dwg7.unopengis.org/tobe/ （gh-pages ブランチ。main で `npm run build` した site/ を写す）。main は公開中の版より先へ進んでいる。
+公開中: https://dwg7.unopengis.org/tobe/ （gh-pages ブランチ。main で `npm run build` した site/ を写す）。
 
 ## 今夜したこと
 
