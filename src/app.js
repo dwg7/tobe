@@ -91,11 +91,12 @@ const shift = (v) => ({ ...v, zoom: v.zoom + SHIFT }), view = (camera, h) => shi
 /** michiyuki に渡す地図。画角の分だけ縮尺をずらすほかは、地図そのもの。 */
 const staged = (map) => new Proxy(map, { get: (m, k) => (k === 'jumpTo' ? (v) => m.jumpTo(shift(v)) : typeof m[k] === 'function' ? m[k].bind(m) : m[k]) });
 
-/** 目の前の山が地平線にかかるなら、山の手前にもやを置かない。10km 先までの地面を、見ている向きに調べる。 */
+/** 目の前の山が地平線にかかるなら、山の手前にもやを置かない。24km 先までの地面を、見ている向きに調べる。 */
 function open({ lng, lat, alt, bearing }, ground) {
   const b = (bearing * Math.PI) / 180, k = Math.cos((lat * Math.PI) / 180), at = (d) => ground(lng + (Math.sin(b) * d) / 111 / k, lat + (Math.cos(b) * d) / 111) ?? 0;
-  const rise = Math.max(...[3, 4.5, 6, 8, 10].map((d) => (at(d) - alt) / (d * 1000)));
-  return 1 - 0.8 * Math.min(1, Math.max(0, (rise + 0.05) / 0.04));
+  const rise = (list) => Math.max(...list.map((d) => (at(d) - alt) / (d * 1000)));
+  const near = rise([3, 4.5, 6, 8, 10]) + 0.05, far = rise([14, 17, 20, 24]) - 0.02; // 遠い山は、目の高さよりはっきり高いときだけ(線路から見る富士山)
+  return 1 - 0.8 * Math.min(1, Math.max(0, near / 0.04, far / 0.04));
 }
 /** 地図が描く地平線は、本当の地平線より少し手前で終わる。その縁を、もやで隠す。式は MapLibre の地平線と同じ。 */
 function veilHorizon(map, pose, ground) {

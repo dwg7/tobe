@@ -1,3 +1,4 @@
+import { direct } from '../src/direct.js';
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { read, write, tongue } from '../src/ask.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain, fixes } from '../src/plan.js'; import also from '../src/also.js'; import { railway } from '../src/rail.js'; import { short } from '../src/fit.js';
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
@@ -69,4 +70,8 @@ test('線路で行けない頼みは、理由と直し方を出して止まる',
   for (const [w, q] of [['nostation', '#札幌から/那覇まで/JRで/飛べ'], ['norail', '#札幌から/那覇空港まで/鉄道で/飛べ'], ['many', '#from-Hiroshima/to-Fuchu/by-JR/fly'], ['way?', '#札幌から/白老まで/室蘭本線で/飛べ'], ['nowhere', '#東京から/東京まで/JRで/飛べ'], ['unknown', '#from-Paris/to-Sapporo/by-JR/fly']]) {
     assert.equal(await why(q), w, q); const r = await plan(q); for (const { href } of fixes(r.wrong, 'ja', read(q))) assert.ok((await plan(href)).plan, href);
   }
+});
+test('鉄道の旅は、着く駅の手前で、駅を見て終わる', async () => {
+  const { plan: p } = await plan('#札幌から白老までJRで行きます'), f = direct(p), [a, b] = [f.line.at(-1), p.sights.at(-1).at], km = Math.hypot((a[0] - b[0]) * 82, (a[1] - b[1]) * 111);
+  assert.ok(km > 2.5 && km < 4.5, km); assert.deepEqual(f.sights.at(-1).look, b);
 });

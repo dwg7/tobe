@@ -14,6 +14,7 @@ const KINDS = {
 const ALONG = { height: 1.3, stay: 3, along: 5, rank: 1 };    // 鉄道の途中の町など、回らずに線の上のまま、低くゆっくり通る所。along は、その間に進む km
 const ROUND = 2.8;                                          // 回る半径は、高さの何倍か
 const SHARE = 0.4, LEAST = 3;                               // 見どころに使う時間は、全体のこの割合まで。一つに3秒取れないなら、数を減らす
+const STATION = 3.5;                                        // 鉄道で着く駅の、どれだけ手前で止まるか km
 const FLOW = 1.35, RUSH = 1.65, TOP = 26;                                // 移動の流れの速さの目安と、これを超えたら見どころを減らす速さと、高さの上限 km
 
 /** 出発が街の中なら、少し離れた所から始めて、街を見て飛び出す。海岸の道では沖から、それ以外では手前から。もう離れていれば undefined。 */
@@ -26,7 +27,11 @@ function offing({ line, land, sights }) {
 }
 
 /** 到着が岬や山なら、手前で止まって、それを見て終わる。真上まで行くと、行く先の海や空しか映らない。街は、街の上で終わるので undefined。 */
-function short({ line, land, sights }) {
+function short({ line, land, sights, rail }) {
+  if (rail && line.length > 1) { // 鉄道なら、線路の上のまま、駅の手前で止まる
+    const map = plane(line.at(-1)[1]), way = resample(line.map(map.in), 0.5), n = 2 * STATION; if (way.length < 6 * n) return undefined;
+    return { line: way.slice(0, -n - 1).map(map.out), end: map.out(way.at(-n - 1)) };
+  }
   const s = sights.at(-1), d = { cape: 4, peninsula: 4, island: 5, mountain: 8 }[s.kind]; if (!d || s.look || line.length < 2) return undefined;
   const map = plane(s.at[1]), at = map.in(s.at), way = resample(line.map(map.in), 0.5); if ((way.length - 1) / 2 < 3 * d) return undefined;
   let i = way.length - 1; while (i > 0 && Math.hypot(way[i][0] - at[0], way[i][1] - at[1]) < d) i--;
