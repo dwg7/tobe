@@ -8,6 +8,7 @@ import { larder, inTime } from './tiles.js';
 import { books, sheets, seen } from './album.js';
 import { skin, night } from './skin.js';
 import { scrub } from './scrub.js';
+import { compass } from './dials.js';
 import { lens } from './lens.js';
 import { notes } from './note.js';
 import { pick, words } from './words.js';
@@ -17,7 +18,7 @@ import { pick, words } from './words.js';
  * flight 飛び方(なければ direct.js が決める)、sources と layers 写真の上に重ねる層、set(軌道) 軌道が決まったとき、show(時刻, 地図) 言葉と絵を自分で出す、
  * path 飛び方を軌道にする部品(なければ compile.js)、
  * sheets(縮尺のずれ) 写真の重ね方、relief 標高のいちばん細かい縮尺、lod 遠くをどれだけ粗くするか(MapLibre の calculateTileZoom)、
- * skins: true なら、写真と夜の地図を切り替えるボタン(#skin)を出す。
+ * over(時刻, 地図) 地名のほかに、毎コマすること、
  * only: 画面の言葉を一つに決めるとき、その言語。
  * before: { seconds, view(秒, 飛び始めの視点, 幅, 高さ), cover(秒) } 飛び始めの間の、地図の視点。軌道の初めの seconds 秒に重ねる。
  * after: { seconds, view(秒, 初めの視点, 幅, 高さ), cover(秒) } 飛び終えた後に続ける、地図の視点。cover は写真が隠れる濃さ。 */
@@ -151,28 +152,29 @@ async function start() {
   if (low < 300 || log.unknown || Math.abs(tour.duration - whole) > 0.05) return stop(say.unsafe, say.review);
 
   const camera = (t) => view(tour.sample(t).camera, viewport.height), landing = after && camera(flight.seconds), { width: W, height: H } = viewport, viewAt = (t) => (!away(t) ? camera(t) : t > flight.seconds ? after.view(t - flight.seconds, landing, W, H) : before.view(t, camera(before.seconds), W, H));
+  $('dials').append(compass(map)); // 見るだけ
   trip.set?.(made, ground, map);
 
   let clock = 0;
   /** 高さに合わせて、写真を入れ替える。 */
   const height = (t) => made.heights[Math.min(made.heights.length - 1, Math.round(t / made.step))], laid = {};
-  const lay = (t) => { for (const p of prints) { const o = hidden(t) || cloth?.on ? 0 : Math.round(seen(p, height(t)) * 50) / 50; if (laid[p.id] === o) continue; if (!!laid[p.id] !== !!o || !(p.id in laid)) map.setLayoutProperty(p.id, 'visibility', o ? 'visible' : 'none'); if (o) map.setPaintProperty(p.id, 'raster-opacity', o); laid[p.id] = o; } };
+  const lay = (t) => { for (const p of prints) { const o = hidden(t) || cloth.on ? 0 : Math.round(seen(p, height(t)) * 50) / 50; if (laid[p.id] === o) continue; if (!!laid[p.id] !== !!o || !(p.id in laid)) map.setLayoutProperty(p.id, 'visibility', o ? 'visible' : 'none'); if (o) map.setPaintProperty(p.id, 'raster-opacity', o); laid[p.id] = o; } };
 
   // 写真と夜の地図の切り替え。使わない方のタイルは、取るのをやめる。
-  const cloth = trip.skins ? skin(map, { seas: seas.map((_, i) => `sea${i}`), day: { sky: style.sky, sea: SEA }, coarser: trip.lod && coarser(map) }) : null; let day = [];
+  const cloth = skin(map, { seas: seas.map((_, i) => `sea${i}`), day: { sky: style.sky, sea: SEA }, coarser: trip.lod && coarser(map) }), label = () => { const [text, long] = cloth.on ? say.day : say.night; $('skin').textContent = text; $('skin').setAttribute('aria-label', long); }; let day = [];
   const change = async () => {
     const b = $('skin'), on = !cloth.on; b.disabled = true;
     store.drop((k) => k.startsWith('night/') !== on && !k.startsWith('dem/')); store.plan(on ? await needs(map, tour, height, viewAt, { only: [night], since: clock }) : day.filter(({ due }) => due >= clock - 1)); // 夜の地図の分は、押されてから調べる
-    await cloth.turn(on).then(() => { document.body.classList.toggle('night', on); b.textContent = on ? '写真' : '地図'; b.setAttribute('aria-label', on ? '空中写真に切り替える' : '夜の色の地図に切り替える'); lay(clock); }, (e) => { console.error(e); (log.errors ??= []).push(String(e)); });
+    await cloth.turn(on).then(() => { document.body.classList.toggle('night', on); label(); lay(clock); }, (e) => { console.error(e); (log.errors ??= []).push(String(e)); });
     b.disabled = false;
   };
-  if (cloth) $('skin').onclick = (e) => { e.stopPropagation(); change(); };
+  $('skin').onclick = (e) => { e.stopPropagation(); change(); };
 
   // 3. 使う順にタイルを取り、最後まで間に合う見込みになったら飛ぶ。待つのは6秒まで。
   map.setCenterClampedToGround(false);
   map.triggerRepaint = () => {}; // 調べる間に譲っても、途中の視点を描かせない
   const list = await needs(map, tour, height, viewAt, { rest: () => new Promise((r) => setTimeout(r)) }); delete map.triggerRepaint; map.triggerRepaint(); log.planned = list.length; log.kinds = list.reduce((o, { key }) => { const k = key.split('/').slice(0, 2).join(' '); o[k] = (o[k] ?? 0) + 1; return o; }, {}); mark('planned');
-  if (cloth) { day = list; $('skin').hidden = false; }
+  day = list; label(); $('skin').hidden = false;
   store.plan(list);
   lay(0); // 道が決まるまで、写真を取りに行かせない
   const began = now(), got0 = store.count.got;
@@ -189,13 +191,13 @@ async function start() {
   mark('ready'); log.leftAtStart = store.left(); log.atStart = { ...store.count };
 
   // 4. 飛ぶ。
-  const note = notes(made.cues.map((c) => ({ ...c, name: c.name[lang] })), tour.duration); let handle = null, last = 0;
+  const note = notes(made.cues.map((c) => ({ ...c, name: c.name[lang] })), flight.seconds); let handle = null, last = 0;
   const tell = (t) => {
     const n = note(t), el = $('note'); el.style.opacity = n ? n.seen : 0; if (n && el.textContent !== n.name) el.textContent = n.name;
   };
   const pose = (t) => { const x = Math.min(made.poses.length - 1.001, Math.max(0, t / made.step)), i = Math.floor(x), [a, b] = [made.poses[i], made.poses[i + 1]]; return Object.fromEntries(Object.entries(a).map(([k, v]) => [k, v + (k === 'bearing' ? ((b[k] - v + 540) % 360) - 180 : b[k] - v) * (x - i)])); };
   const frame = (t) => {
-    clock = t; const rate = trip.show ? trip.show(t, map, pose(t)) : tell(t); if (rate && document.body.dataset.state === 'flying') handle?.setRate(rate); // 旅が速さを返したら、時計をそれに合わせる(道は変わらない)
+    clock = t; const rate = trip.show ? trip.show(t, map, pose(t)) : tell(t); trip.over?.(t, map); if (rate && document.body.dataset.state === 'flying') handle?.setRate(rate); // 旅が速さを返したら、時計をそれに合わせる(道は変わらない)
     $('bar').style.transform = `scaleX(${t / tour.duration})`;
     lay(t); veilHorizon(map, made.poses[Math.min(made.poses.length - 1, Math.round(t / made.step))], ground);
     const c = now(); if (last && log.frames.length < 20000) log.frames.push([+t.toFixed(2), +(c - last).toFixed(1)]); last = c;

@@ -33,7 +33,7 @@ export function timing(news, first = '', last = '') {
 }
 
 /** 天気図のどこを映すか。はじめは日本、そのあと広く。w, h: 画面の大きさ。 */
-const frameOf = (w, h, [x0, y0, x1, y1]) => {
+export const frameOf = (w, h, [x0, y0, x1, y1]) => {
   const lat = (y0 + y1) / 2, cos = Math.cos(lat * RAD), far = h / 2 / Math.tan((lens(w, h).fov * RAD) / 2), size = (half, a) => half / (Math.sin(a) - (half * (1 - Math.cos(a))) / far); // 遠近があるので、端ほど小さく見える
   const radius = Math.min(size(w / 2, ((x1 - x0) / 2) * RAD * cos), size(h * 0.36, ((y1 - y0) / 2) * RAD)); // 地球の半径 px。下の3割は、言葉のために空ける
   const low = lat - (h * 0.09) / radius / RAD; return { zoom: Math.log2((radius * 2 * Math.PI * Math.cos(low * RAD)) / 512), center: [(x0 + x1) / 2, low] };

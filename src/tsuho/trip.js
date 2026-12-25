@@ -1,6 +1,6 @@
 // 旅: 最新の気象通報を取り、各地の天気を訪ねる飛び方と、天気図をそろえる。リンクの中身は見ない。
 import { LngLat } from 'maplibre-gl';
-import { dials } from '../dials.js';
+import { tachometer } from '../dials.js';
 import { load, seaAround } from '../journey.js';
 import { latest } from './bulletin.js';
 import { now as current } from './now.js';
@@ -108,15 +108,15 @@ export async function trip(_, __, named) {
   return {
     plan: { line: flight.line }, left: '', flight, sea: await seaAround(list.map((r) => r.at), 0.35), // 地点の間は雲の中なので、岸の細かい形は地点のまわりだけでよい
    
-    skins: true, sheets: light, relief: 9, lod, path: sail,
+    sheets: light, relief: 9, lod, path: sail,
     sources: { land: shape('MultiPolygon', land), grid: shape('MultiLineString', grid), isobar: shape('MultiLineString', (news.isobars ?? []).filter((b) => b.hPa % 20).map((b) => b.line)), bold: shape('MultiLineString', (news.isobars ?? []).filter((b) => b.hPa % 20 === 0).map((b) => b.line)) },
     layers: [{ id: 'paper', type: 'background', paint: { 'background-color': PAPER, 'background-opacity': 0, 'background-opacity-transition': NOW } }, { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': LAND, 'fill-opacity': 0, 'fill-opacity-transition': NOW, 'fill-antialias': false } }, { id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': GRID, 'line-width': 1, 'line-opacity': 0, 'line-opacity-transition': NOW } }, ...[['isobar', 0.9], ['bold', 2]].map(([id, w]) => ({ id, type: 'line', source: id, layout: { 'line-join': 'round' }, paint: { 'line-color': '#dfe9f1', 'line-width': w, 'line-opacity': 0, 'line-opacity-transition': NOW } }))],
     before: { seconds: whole, view: (t, from, w, h) => open(t, whole, from, w, h), cover: (t) => cover(back(t, whole)) },
     after: { seconds: chart.seconds, view: (t, from, w, h) => leave(rise(t, from, w, h), leaving(t, chart.close), w, h), cover },
     /** 軌道が決まったら呼ぶ。地点の言葉を出す時を決める。 */
     set(made, ground, map) {
-      floor = ground; hops = [{ from: whole - 1.6, to: whole, turn: 25 }, ...made.hops]; // 計器: 方位は地図の部品のコンパス、写真の届き具合は持ち主のタコメーター。雲の上に出すので、地図の中ではなく別の枠に置く
-      if (!$('dials').children.length) $('dials').append(...dials(map));
+      floor = ground; hops = [{ from: whole - 1.6, to: whole, turn: 25 }, ...made.hops];
+      $('dials').append(tachometer(map)); // コンパスの下に、写真の届き具合を示す、持ち主のタコメーターを足す
       $('voice').hidden = false; cues = made.cues.map((c, i, all) => ({ name: c.name.ja, from: c.from - LEAD, to: i === all.length - 1 ? flight.seconds + 0.8 : c.to + TAIL })); },
     /** 飛んでいる、止めた、終わった、の知らせ。 */
     state(s) { playing = s === 'flying'; if (!playing) speaker.hush(); last = 0; if (s === 'ended') { name = null; said_.className = ''; fit(); put(white, [{ text: '' }, { text: 'dwg7' }]); gold.replaceChildren(); $('note').textContent = '気象通報ツアー、おわり。dwg7'; said_.style.opacity = 1; } },

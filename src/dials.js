@@ -21,5 +21,6 @@ class Tachometer extends TileTachometerControl {
   onRemove() { clearTimeout(this.timer); super.onRemove(); }
 }
 
-/** 返り値は、枠に入れる要素の列。上からコンパス、タコメーター。 */
-export const dials = (map) => [new NavigationControl({ showZoom: false }).onAdd(map), Object.assign(new Tachometer({ theme: 'dark' }).onAdd(map), { role: 'img' })];
+/** どちらも、枠に入れる要素を返す。 */
+export const compass = (map) => new NavigationControl({ showZoom: false }).onAdd(map);
+export const tachometer = (map) => Object.assign(new Tachometer({ theme: 'dark' }).onAdd(map), { role: 'img' });
