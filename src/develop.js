@@ -2,9 +2,9 @@
 // 衛星画像(9から13)は青く、空中写真(14以上)は緑が濃い。衛星画像を空中写真の色に寄せて、継ぎ目を目立たなくする。
 // 森や海の係数は、北海道の6か所で両方の平均の色を測って決めた。空中写真の真っ黒と真っ白な所(写真のない所)は、透明にして、下の衛星画像を見せる。
 // 街や畑の明るい所は、衛星画像では明るすぎる。本州、四国、九州、沖縄の18か所で測ると、空中写真ではどこも 140〜155 に収まるので、灰色に寄せて抑える。雪と雲だけは白いまま残す。
-// 都心の明るい屋根は、1点だけ見ると雪と同じ白さなので、まわり(32分の1ます)の平均も白いときだけ、雪とみなす。
+// 都心の明るい屋根は、1点だけ見ると雪と同じ白さなので、まわり(縦横8つに分けた広さ。13なら約500m)の平均も白いときだけ、雪とみなす。ビルの影も、まわりが暗いときだけ海とみなす。
 const part = (v, from, to) => Math.min(1, Math.max(0, (v - from) / (to - from))), mix = (a, b, t) => a + (b - a) * t;
-const CELLS = 32;
+const CELLS = 8;
 /** 一辺 n の絵を CELLS ますに分けた、暗い色の平均。返り値は、点(x, y)のまわりの平均を、ますの間をならして答える関数。 */
 const around = (d, n) => {
   const cell = n / CELLS, sum = new Float32Array(CELLS * CELLS), at = (x, y) => sum[Math.min(CELLS - 1, Math.max(0, y)) * CELLS + Math.min(CELLS - 1, Math.max(0, x))];
@@ -19,12 +19,13 @@ const paint = (d, sat, n, tone) => {
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i], g = d[i + 1], b = d[i + 2];
     if (sat) {
-      const low = Math.min(r, g, b), k = i / 4, snow = low > 205 ? part(low, 205, 240) * part(near(k % n, Math.floor(k / n)), 175, 210) : 0, town = part(low, 75, 130), field = 1 - town, l = 0.3 * r + 0.6 * g + 0.1 * b, flat = 62 + 0.46 * l;
+      const k = i / 4, about = near(k % n, Math.floor(k / n));
+      const low = Math.min(r, g, b), snow = low > 205 ? part(low, 205, 240) * part(about, 175, 210) : 0, town = part(low, 75, 130), field = 1 - town, l = 0.3 * r + 0.6 * g + 0.1 * b, flat = 62 + 0.46 * l;
       d[i] = mix(field * (0.75 * r + 0.34 * g + 8) + town * (flat + 0.5 * (r - l) + 5), r, snow);
       d[i + 1] = mix(field * (0.93 * g + 10) + town * (flat + 0.5 * (g - l)), g, snow);
       d[i + 2] = mix(field * (0.66 * b + 10) + town * (flat + 0.5 * (b - l) - 4), b, snow);
       if (tone) {
-        const m = tone.n - 1, u = ((k % n) / n) * m, v = (Math.floor(k / n) / n) * m, x = Math.floor(u), y = Math.floor(v), at = 3 * (y * tone.n + x), down = 3 * tone.n, keep = (1 - snow) * (1 - sea(r, g, b));
+        const m = tone.n - 1, u = ((k % n) / n) * m, v = (Math.floor(k / n) / n) * m, x = Math.floor(u), y = Math.floor(v), at = 3 * (y * tone.n + x), down = 3 * tone.n, keep = (1 - snow) * (1 - sea(r, g, b) * (1 - part(about, 30, 60)));
         for (let c = 0; c < 3; c++) { more[c] = mix(mix(tone.add[at + c], tone.add[at + 3 + c], u - x), mix(tone.add[at + down + c], tone.add[at + down + 3 + c], u - x), v - y); d[i + c] += keep * more[c]; }
       }
     }
