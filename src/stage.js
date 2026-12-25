@@ -46,7 +46,8 @@ const store = larder({
 // 写真は現像してから渡す。
 const rooms = [0, 1].map(() => new Worker(new URL(`develop.js${new URL(import.meta.url).search}`, document.baseURI))), jobs = new Map(); let turn = 0;
 for (const w of rooms) w.onmessage = ({ data }) => { const j = jobs.get(data.id); jobs.delete(data.id); data.error ? j.ng(new Error(data.error)) : j.ok(data.out); };
-const work = (job) => new Promise((ok, ng) => { const id = ++turn; jobs.set(id, { ok, ng }); rooms[id % 2].postMessage({ id, ...job }); }), develop = (book, z, parts, tone) => work({ satellite: book.satellite(z), size: book.size, parts, tone });
+const work = (job) => new Promise((ok, ng) => { const id = ++turn; jobs.set(id, { ok, ng }); rooms[id % 2].postMessage({ id, ...job }); }), develop = (book, z, parts, tone) => work({ satellite: book.satellite(z), size: book.size, parts, tone, city: cities() });
+const cities = () => !trip.sheets && prints.some((p) => p.id === 'close'); // 本州、四国、九州、沖縄のふだんの飛行か
 let tones = null;                                           // 衛星画像を、道のそばの空中写真の色に合わせる(tone.js)。北海道は、低い間も高い間も一続きの写真なので使わない
 window.tobe.store = store; window.tobe.night = night.count;
 maplibregl.addProtocol('tobe', async ({ url }) => {
@@ -178,7 +179,7 @@ async function start() {
   map.setCenterClampedToGround(false);
   map.triggerRepaint = () => {}; // 調べる間に譲っても、途中の視点を描かせない
   const list = await needs(map, tour, height, viewAt, { rest: () => new Promise((r) => setTimeout(r)) }); delete map.triggerRepaint; map.triggerRepaint(); log.planned = list.length; log.kinds = list.reduce((o, { key }) => { const k = key.split('/').slice(0, 2).join(' '); o[k] = (o[k] ?? 0) + 1; return o; }, {}); mark('planned');
-  if (!trip.sheets && prints.some((p) => p.id === 'close')) {
+  if (cities()) {
     tones = toner(list.map((t) => t.key), async (...keys) => work({ pair: await Promise.all(keys.slice(0, 2).map(store.get)), quarter: keys.slice(2) }));
     const by = new Map(list.map((t) => [t.key, t])); // 見比べる空中写真は、合わせる衛星画像と一緒に取る
     for (const t of list) { const [kind, z, x, y] = t.key.split('/'); if (kind === 'photo' && z === '13') for (const k of tones.needs(13, +x, +y)) by.get(k).need = Math.min(by.get(k).need, t.need); }
