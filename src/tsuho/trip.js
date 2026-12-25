@@ -1,6 +1,6 @@
 // 旅: 最新の気象通報を取り、各地の天気を訪ねる飛び方と、天気図をそろえる。リンクの中身は見ない。
-import { LngLat, NavigationControl } from 'maplibre-gl';
-import { TileTachometerControl } from '../../vendor/tile-tachometer/control.ts';
+import { LngLat } from 'maplibre-gl';
+import { dials } from '../dials.js';
 import { load, seaAround } from '../journey.js';
 import { latest } from './bulletin.js';
 import { now as current } from './now.js';
@@ -116,7 +116,7 @@ export async function trip(_, __, named) {
     /** 軌道が決まったら呼ぶ。地点の言葉を出す時を決める。 */
     set(made, ground, map) {
       floor = ground; hops = [{ from: whole - 1.6, to: whole, turn: 25 }, ...made.hops]; // 計器: 方位は地図の部品のコンパス、写真の届き具合は持ち主のタコメーター。雲の上に出すので、地図の中ではなく別の枠に置く
-      if (!$('dials').children.length) $('dials').append(new NavigationControl({ showZoom: false }).onAdd(map), Object.assign(new TileTachometerControl({ theme: 'dark' }).onAdd(map), { role: 'img' }));
+      if (!$('dials').children.length) $('dials').append(...dials(map));
       $('voice').hidden = false; cues = made.cues.map((c, i, all) => ({ name: c.name.ja, from: c.from - LEAD, to: i === all.length - 1 ? flight.seconds + 0.8 : c.to + TAIL })); },
     /** 飛んでいる、止めた、終わった、の知らせ。 */
     state(s) { playing = s === 'flying'; if (!playing) speaker.hush(); last = 0; if (s === 'ended') { name = null; said_.className = ''; fit(); put(white, [{ text: '' }, { text: 'dwg7' }]); gold.replaceChildren(); $('note').textContent = '気象通報ツアー、おわり。dwg7'; said_.style.opacity = 1; } },
