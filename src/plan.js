@@ -12,7 +12,7 @@ const same = (a, b) => a.id === b.id || a.ja === b.ja && a.pref === b.pref;
 /** ask: read() の返り値。book: gazetteer()。shoreOf(番号): 島の輪を取る。railOf(): 線路の網(railway())を取る。返り値は { plan, skipped: [寄れない見どころ] } か { wrong: [{ why, what, … }] }。 */
 export async function planOf(ask, book, shoreOf, railOf) {
   if (RAIL[ask.along]) return byRail(ask, book, await railOf());
-  const wrong = [...ask.wrong], skipped = [], coast = ask.along === 'coast', put = (role, text, r) => wrong.push(r.abroad ? { why: 'abroad', what: text, role } : r.many ? { why: 'many', what: text, role, list: r.many } : r.elsewhere ? { why: 'inland', what: text, role } : { why: 'unknown', what: text, role, list: r.like });
+  const wrong = [...ask.wrong], skipped = [], coast = ask.along === 'coast', put = (role, text, r) => wrong.push(r.abroad ? { why: 'abroad', what: text, role } : r.many ? { why: 'many', what: text, role, list: r.many } : r.elsewhere ? { why: 'inland', what: text, role } : { why: r.vague ? 'vague' : 'unknown', what: text, role, list: r.like });
   const beach = (p) => p.shore >= 0 && p.off < 30;          // 海岸に沿うなら、海の近くの所だけ
   const lone = !!ask.from && ask.from === ask.to;             // 行き先が一つだけ
   if (lone) { const r = book.find(ask.from); if (r.many) return { wrong: [...ask.wrong, { why: 'many', what: ask.from, role: 'from', list: r.many }] }; if (r.place && !ringed(r.place)) return ask.wrong.length ? { wrong } : { plan: single(ask, r.place), skipped }; } // 島の海岸を一周するのでなければ、その所を回り込む
@@ -76,7 +76,7 @@ function byRail(ask, book, rails) {
   for (const [k, o] of [['from', 'to'], ['to', 'from']]) {
     const f = found[k]; if (!f) continue;
     ends[k] = settle(ask[k], f.list, only(o)); if (ends[k]) continue;
-    wrong.push(f.list.length ? { why: 'many', what: ask[k], role: k, list: f.list } : f.place ? { why: 'nostation', what: ask[k], role: k, by, air: known() } : f.r.many ? { why: 'many', what: ask[k], role: k, list: f.r.many } : { why: 'unknown', what: ask[k], role: k, list: f.r.like ?? [] });
+    wrong.push(f.list.length ? { why: 'many', what: ask[k], role: k, list: f.list } : f.place ? { why: 'nostation', what: ask[k], role: k, by, air: known() } : f.r.many ? { why: 'many', what: ask[k], role: k, list: f.r.many } : { why: f.r.vague ? 'vague' : 'unknown', what: ask[k], role: k, list: f.r.like ?? [] });
   }
   const { from, to } = ends; if (from && to && gap(from.at, to.at) < 0.5) wrong.push({ why: 'nowhere', what: ask.from });
   if (wrong.length || !from || !to) return { wrong };
@@ -144,6 +144,7 @@ const SAY = {
     'way?': (w) => [`「${w.what}」に沿う飛び方は、まだありません。`, '「海岸線を」「JRで」「鉄道で」「まっすぐ」と書けます。'],
     'sec?': (w) => [`「${w.what}」では飛べません。`, '15秒から180秒までにしてください。'],
     unknown: (w) => [`${ROLE.ja[w.role]}の「${nameOf(w.what)}」が、どこか分かりません。`, w.list.length ? 'この中に、行きたい所はありますか。' : `生成AIに「${nameOf(w.what)}の位置も添えて」と頼み直してください。`],
+    vague: (w) => [`${ROLE.ja[w.role]}の「${w.what}」だけでは、どこか決められません。`, `${w.list.length ? 'この中になければ、' : ''}生成AIに「${w.what}の位置も添えて」と頼み直してください。`],
     abroad: (w) => [`「${nameOf(w.what)}」は、日本の外のようです。`, '日本の中だけを飛べます。'],
     many: (w) => [`「${w.what}」は、いくつもあります。`, 'どれかを選んでください。'],
     inland: (w) => [`「${w.what}」は、海岸から離れています。`, '海のそばの地名にするか、まっすぐ飛んでください。'],
@@ -161,6 +162,7 @@ const SAY = {
     'way?': (w) => [`Flying by "${w.what}" is not available yet.`, 'You can write "along-the-coast", "by-JR", "by-train" or "straight".'],
     'sec?': (w) => [`A flight cannot last "${w.what}".`, 'Choose from 15 to 180 seconds.'],
     unknown: (w) => [`I do not know where "${nameOf(w.what)}" (${ROLE.en[w.role]}) is.`, w.list.length ? 'Did you mean one of these?' : `Ask the AI again, adding "include the position of ${nameOf(w.what)}".`],
+    vague: (w) => [`"${w.what}" (${ROLE.en[w.role]}) does not say which one.`, `${w.list.length ? 'If it is not one of these, ask' : 'Ask'} the AI again, adding "include the position of ${w.what}".`],
     abroad: (w) => [`"${nameOf(w.what)}" seems to be outside Japan.`, 'You can fly within Japan only.'],
     many: (w) => [`There is more than one "${w.what}".`, 'Please choose one.'],
     inland: (w) => [`"${w.what}" is far from the coast.`, 'Choose a place by the sea, or fly directly.'],
@@ -181,7 +183,7 @@ export function fixes(wrong, lang, ask) {
   if (['apart', 'inland', 'norail', 'nostation', 'way?'].includes(w.why) && ask.from && ask.to) return [to(ja ? 'まっすぐ飛ぶ' : 'Fly directly', { along: 'straight' })];
   if (w.why === 'fast' && w.need <= 180) return [to(ja ? `${w.need}秒で飛ぶ` : `Fly in ${w.need} seconds`, { seconds: w.need })];
   if (w.why === 'fast' && w.bare) return [to(ja ? '見どころを任せて飛ぶ' : 'Let the page choose the sights', { see: [] })];
-  if (w.why === 'many' || w.why === 'unknown') return w.list.slice(0, 3).map((p) => { const text = p.pin ? pin(p) : labelOf(p, lang), label = labelOf(p, lang) + (p.note ? (lang === 'ja' ? `（${p.note}）` : ` (${p.note})`) : ''); return to(label, ask.from === ask.to ? { from: text, to: text } : { [w.role]: text }); });
+  if (['many', 'unknown', 'vague'].includes(w.why)) return w.list.slice(0, 3).map((p) => { const text = p.pin ? pin(p) : labelOf(p, lang), label = labelOf(p, lang) + (p.note ? (lang === 'ja' ? `（${p.note}）` : ` (${p.note})`) : ''); return to(label, ask.from === ask.to ? { from: text, to: text } : { [w.role]: text }); });
   return [];
 }
 

@@ -31,6 +31,7 @@ const RULES = [
   [/^(低く|low)$/i, (a) => { a.style = 'low'; }], [/^(高く|high)$/i, (a) => { a.style = 'high'; }],
   [/^(?:in[\s_-]+)?(\d+(?:\.\d+)?)[\s_-]*(秒|分|s|sec(?:ond)?s?|m|min(?:ute)?s?)(?:間)?(?:で|かけて)?$/i, (a, n, unit) => { a.seconds = +n * (/^(分|m)/i.test(unit) ? 60 : 1); if (!(a.seconds >= SECONDS[0] && a.seconds <= SECONDS[1])) a.wrong.push({ why: 'sec?', what: n + unit }); }],
   [/^(JR|鉄道|列車|電車|汽車|新幹線)(?:で|の線路(?:を|に沿って)?|沿いに)?$|^(?:by|along)[\s_-]+(?:the[\s_-]+)?(rail(?:way|road)?|train|JR(?:[\s_-]+(?:line|train))?|shinkansen|bullet[\s_-]*train)$/i, (a, x) => { a.along = /^jr/i.test(x) ? 'jr' : /新幹線|shinkansen|bullet/i.test(x) ? 'shinkansen' : 'train'; }],
+  [/^(?!北海道)(.*(?:川|道|街道|国道\d+号線?|道路|線))を$/, (a, x) => { a.wrong.push({ why: 'way?', what: x }); }], // 「長良川を」は、見どころではなく、たどる道
   [/^(.+)(?:で|に沿って)$|^(?:by|along)[\s_-]+(.+)$/i, (a, x) => { a.wrong.push({ why: 'way?', what: x }); }],
 ];
 
@@ -46,6 +47,10 @@ export function read(hash) {
     const hit = RULES.map(([re, act]) => [re.exec(s), act]).find(([m]) => m);
     if (hit) hit[1](a, ...hit[0].slice(1).filter((x) => x !== undefined).map((x) => x.trim())); else a.see.push({ name: s.replace(/^(?:past|via|see)[\s_-]+/i, '').replace(/を(?:見て|見ながら|通って|経て)?$|の$/, ''), act: 'auto' });
   }
+  // 「長良川を/河口から」の河口は、長良川の河口。
+  const river = [...a.see.map((s) => s.name), ...a.wrong.filter((w) => w.why === 'way?').map((w) => w.what), a.from, a.to].find((n) => n && !n.includes('@') && /.川$|.[\s_-]river$/i.test(n));
+  const ofRiver = (n) => (n && river ? n.replace(/^(河口|源流|水源|上流|中流|下流)$/, `${river}の$1`).replace(/^(?:the[\s_-]+)?(?:river[\s_-]+)?(mouth|source)$/i, `$1 of the ${river.replace(/^the[\s_-]+/i, '')}`) : n);
+  a.from = ofRiver(a.from); a.to = ofRiver(a.to); for (const s of a.see) s.name = ofRiver(s.name);
   const spaced = (n) => (/[\u3040-\u30ff\u3400-\u9fff]/.test(n) ? n : n.replace(/^[^@]+/, (x) => x.replace(/[-_]+/g, ' '))); // 英語の名前の - は、空白の代わり
   for (const k of ['from', 'to']) if (a[k]) a[k] = spaced(a[k]);
   for (const x of a.see) x.name = spaced(x.name);

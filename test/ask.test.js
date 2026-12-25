@@ -96,3 +96,15 @@ test('添えた位置: 表にある所は表の位置、同じ名前は近いほ
 test('言われそうな呼び名で引ける', () => {
   for (const [q, w] of [['ユニバ', 'ユニバーサル・スタジオ・ジャパン'], ['ハマスタ', '横浜スタジアム'], ['軍艦島', '端島'], ['羽田', '東京国際空港'], ['関空', '関西国際空港'], ['甲子園', '阪神甲子園球場'], ['こんぴらさん', '金刀比羅宮'], ['金閣寺', '鹿苑寺'], ['Kinkaku-ji', '鹿苑寺'], ['Senso-ji Temple', '浅草寺'], ['Shibuya Crossing', '渋谷スクランブル交差点'], ['Matsumoto Castle', '松本城'], ['KIX', '関西国際空港'], ['Namba', '難波'], ['東京駅', '東京'], ['京都市東山区', '京都市東山区'], ['世田谷区三軒茶屋', '三軒茶屋'], ['東京都世田谷区下北沢', '下北沢']]) assert.equal(book.find(q).place?.ja, w, q);
 });
+test('「河口」などの普通名詞を、たまたま同じ字の地名と読まない', async () => {
+  for (const q of ['#岐阜から/河口まで/飛べ', '#岐阜から/港まで/飛べ', '#岬を回って/飛べ', '#信濃川の源流から/新潟まで/飛べ', '#信濃川を見ながら/上流から/新潟まで/飛べ', '#from-Gifu/to-the-source/fly', '#岐阜から/河口まで/鉄道で/飛べ']) assert.equal(await why(q), 'vague', q);
+  assert.deepEqual((await plan('#岐阜から/河口/名古屋まで/飛べ')).skipped, ['河口']);
+  for (const q of ['#河口湖を回って/飛べ', '#港区を回って/飛べ', '#河口@35.040,136.700から/郡上八幡まで/飛べ']) assert.ok((await plan(q)).plan, q);
+  const { plan: p } = await plan('#河口@35.040,136.700から/郡上八幡まで/飛べ'); assert.ok(KM(p.sights[0].at, [136.7, 35.04]) < 1);
+});
+test('川の名前と一緒の「河口」は、その川の河口', async () => {
+  for (const q of ['#長良川河口から/郡上八幡まで/飛べ', '#長良川の河口から/郡上八幡まで/飛べ', '#from-the-mouth-of-the-Nagara-River/to-Gujo/fly', '#from-Nagara-River-mouth/to-Gujo/fly', '#河口から/長良川/郡上八幡まで/飛べ']) { const { plan: p } = await plan(q); assert.ok(p && KM(p.sights[0].at, [136.717, 35.05]) < 0.1, q); }
+  const q = '#長良川を/河口から/郡上八幡まで/飛べ', r = await plan(q); assert.deepEqual(r.wrong.map((w) => w.why), ['way?']); // 川に沿う飛び方は、まだない
+  const [f] = fixes(r.wrong, 'ja', read(q)); assert.equal(f.href, '#長良川の河口から/郡上八幡まで/飛べ'); assert.ok((await plan(f.href)).plan);
+  assert.equal(await why('#国道1号を/東京から/大阪まで/飛べ'), 'way?'); assert.ok((await plan('#長良川を見ながら/岐阜から/郡上八幡まで/飛べ')).plan); assert.ok((await plan('#北海道を一周/飛べ')).plan);
+});
