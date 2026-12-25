@@ -104,6 +104,8 @@ flowchart TD
 | tiles.js | タイルを使う順に先に取る | 地図、軌道 |
 | album.js | どの配信元の写真を、どの縮尺と高さで使うかを決める | 通信、画面 |
 | develop.js | 衛星画像の色を、空中写真に寄せる | ほかのすべて |
+| skin.js | 写真を、夜の色の地図に切り替える | 旅、時刻 |
+| scrub.js | 画面の下端を横に引いて、早送りと巻き戻し | 地図、旅 |
 | lens.js | 縦長の画面に合わせて、画角を決める | 地図 |
 | note.js | 地名を出す時を決める | 地図 |
 | words.js | 日本語と英語の言葉 | ほかのすべて |
@@ -111,6 +113,7 @@ flowchart TD
 | app.js | リンクの旅を、舞台に渡す | |
 | **気象通報（src/tsuho/）** | | |
 | bulletin.js | 気象庁の放送原稿を取り、各地の天気、船舶、漁業気象に分ける | 地図、時刻、画面 |
+| opening.js | 冒頭、つなぎ、結びの言葉を決める | 画面、声 |
 | now.js | 気象庁の観測と実況天気図から、原稿と同じ形の通報を組む | 地図、画面 |
 | course.js | 各地を、読み上げの順に訪ねる飛び方を決め、軌道にする | 通信、画面 |
 | symbol.js | 日本式の天気記号を描く | 原稿、地図 |
@@ -151,6 +154,7 @@ flowchart TD
 - 名所: [旅行ログ用データ](https://github.com/rtcode337/travel-log-data)（rtcode337）の観光地の表から、名前と位置だけを使って加工。もとは フリー百科事典『ウィキペディア（Wikipedia）』（CC BY-SA 4.0）と Wikidata（CC0）。`tools/make-spot.py` で `data/spot.json` を作る。
 - 政令指定都市の区: [Geolonia 住所データ](https://github.com/geolonia/japanese-addresses)（CC BY 4.0）を加工して `data/spot.json` に入れた。
 - 鉄道: [国土数値情報（鉄道データ）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html)（国土交通省、CC BY 4.0）2024年度版を加工。`tools/make-rail.py` で作る。
+- 夜の色の地図（/tsuho/ の切り替え）: 国土地理院最適化ベクトルタイルを加工して作成。[bvmap-koicha-nightsky](https://github.com/dwg7/bvmap-koicha)。国土地理院の公式な製品ではない。
 - 気象通報（/tsuho/）: [気象庁 漁業気象通報（放送原稿）](https://www.data.jma.go.jp/yoho/gyogyou/)、[アメダス](https://www.jma.go.jp/bosai/amedas/)、[気象庁防災情報XML](https://xml.kishou.go.jp/)の地上実況図を加工して作る。天気図の陸は Natural Earth（`tools/make-chart.py`）。
 - カメラ: [michiyuki](https://github.com/dwg7/michiyuki)（CC0）。地図: MapLibre GL JS（BSD-3-Clause）。
 

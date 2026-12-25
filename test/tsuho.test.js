@@ -2,7 +2,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { parse } from '../src/tsuho/bulletin.js'; import { visits, course, sail, cloudy, ride } from '../src/tsuho/course.js'; import { timing, swirl, seasIn } from '../src/tsuho/chart.js'; import { reading, degrees } from '../src/tsuho/speech.js'; import { choose } from '../src/tsuho/voice.js'; import { eye, leeward } from '../src/tsuho/air.js'; import { drawable } from '../src/tsuho/symbol.js';
 import { opening, hourOf } from '../src/tsuho/opening.js'; import { back, DIVE } from '../src/tsuho/chart.js';
-import { rowOf, rowsOf, chartOf } from '../src/tsuho/now.js';
+import { dress } from '../src/skin.js'; import { rowOf, rowsOf, chartOf } from '../src/tsuho/now.js';
 import station from '../src/tsuho/station.json' with { type: 'json' };
 const open = (f) => readFileSync(new URL(`tsuho/${f}`, import.meta.url), 'utf8'), text = open('1223.txt'), made = parse(text), bare = (s) => s.replace(/\s/g, '');
 const list = visits(made.rows), flight = course(list), m = sail(flight, flight.line, () => 0), chart = timing(made.news);
@@ -79,4 +79,8 @@ test('冒頭と結び: 放送の言い方と順で始め、終わる。組み立
   const c = timing(made.news, 'つづいて、', '終わり。'), z = c.words.at(-1); assert.equal(z.text, '終わり。'); assert.equal(z.from, c.close); assert.ok(c.close > c.words.at(-2).to && c.seconds > z.to + 2);
   const f = course(list, { lead: 12.3 }), x = sail(f, f.line, () => 0); assert.equal(x.cues[0].from, 12.3); assert.ok(x.cues[0].to - x.cues[0].from >= 5.9); // 冒頭のぶん、飛び始めを延ばす
   for (let t = 0.1; t < 12.3; t += 0.1) assert.ok(back(t, 12.3) < back(t - 0.1, 12.3)); assert.equal(back(12.3, 12.3), 0);
+});
+test('夜の地図: スタイルを変えずに、名前とタイルの取り先だけを替える', () => {
+  const d = dress({ glyphs: 'g', sprite: 's', sources: { bvmap: { type: 'vector', url: 'u', encoding: 'mlt' } }, layers: [{ id: 'background', type: 'background' }, { id: 'a', type: 'line', source: 'bvmap', 'source-layer': 'Cntr', paint: { 'line-width': 1 } }] });
+  assert.deepEqual(d.layers, [{ id: 'night background', type: 'background' }, { id: 'night a', type: 'line', source: 'night', 'source-layer': 'Cntr', paint: { 'line-width': 1 } }]); assert.equal(d.source.encoding, 'mlt'); assert.match(d.source.tiles[0], /^tobe:\/\/night\//);
 });
