@@ -1,12 +1,13 @@
 // 旅: 最新の気象通報を取り、各地の天気を訪ねる飛び方と、天気図をそろえる。リンクの中身は見ない。
-import { NavigationControl } from 'maplibre-gl';
+import { LngLat, NavigationControl } from 'maplibre-gl';
 import { TileTachometerControl } from '../../vendor/tile-tachometer/control.ts';
 import { load, seaAround } from '../journey.js';
 import { latest } from './bulletin.js';
 import { now as current } from './now.js';
+import { opening, jst } from './opening.js';
 import { course, visits, sail, cloudy } from './course.js';
 import { light } from '../album.js';
-import { timing, rise, cover, draw, saying } from './chart.js';
+import { timing, rise, cover, draw, open, back, blank } from './chart.js';
 import { breathe, plunge } from './air.js';
 import { reading, sentence, degrees } from './speech.js';
 import { voice } from './voice.js';
@@ -14,8 +15,10 @@ import { voice } from './voice.js';
 const at = (hour) => (hour === 12 ? '正午' : `${hour}時`), SAY = { title: (n) => `気象通報ツアー\n${n.date[0]}年${n.date[1]}月${n.date[2]}日 ${at(n.hour ?? 12)}の${n.hour === undefined ? '気象通報' : '観測'}から`, when: (n) => `${n.date[1]}月${n.date[2]}日 ${at(n.hour ?? 12)}の${n.hour === undefined ? '気象通報' : '観測'}から`, map: ({ date: [, m, d], hour }) => `${m}月${d}日 ${at(hour)}の天気図から`, none: '気象通報を取れませんでした。', odd: '気象通報を読めませんでした。', again: '電波のよい所で、もう一度開いてください。', later: '原稿の形が変わったのかもしれません。' };
 const LEAD = 0.25, TAIL = 0.15, FADE = 0.2, HOLD = 1;        // 地点の言葉を、着く何秒前から、離れて何秒後まで出すか。出入りの秒。着いた先の写真を、雲の中で待つ秒数の上限
 const BIG = () => Math.min(32, Math.max(19, innerWidth * 0.034)), SMALL = 9;                                  // 一行の字の大きさの上限と下限 px
+const HUSH = 1.2, PAUSE = 0.7;                              // 冒頭: 言葉を出すまでの間、二文の間(秒)
 const GONE = 0.12;                                          // 移る間に、前の地点の天気が消える速さ(秒)
 const SLOWEST = 0.06, QUIET = 0.72;                         // 声が終わるのを待つ間の、いちばん遅い進み方。声を出さないとき、言葉を出し切るまでの割合
+const FAR = 6.7e6;                                          // 天気図の中心からこの長さ(m)より遠い所は、地球の縁の向こうとして描かない
 const NOW = { duration: 0 };
 const LAND = '#2b5a80', PAPER = '#0d2f52', GRID = '#ffffff2e';
 /** 写真の細かさ。本当の遠さで決め、斜めに見る遠くほど粗くする。地図の部品は、目の高さを視点の中心から測る(中心は空中にある)ので、中心の高さ lift を足す。長さは、地図の幅を1とした値。 */
@@ -28,8 +31,9 @@ export async function trip(_, __, named) {
   if (news === undefined) return stop(say.none, say.again);
   const list = news ? visits(news.rows) : []; if (list.length < 5) return stop(say.odd, say.later);
   named(say.title(news)); const dates = [say.when(news), news.chart ? say.map(news.chart) : say.when(news)]; $('when').textContent = dates[0]; document.body.classList.add('news');
-  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, flight = course(list, { calm }), chart = timing(news.news), g = $('chart').getContext('2d');
-  const grid = [...Array.from({ length: 19 }, (_, i) => [[60 + 10 * i, -20], [60 + 10 * i, 80]]), ...Array.from({ length: 11 }, (_, i) => [[60, -20 + 10 * i], [240, -20 + 10 * i]])];
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, intro = opening(news, jst(Date.now())), heads = intro.lines.map(sentence), first = [HUSH, HUSH + heads[0].need, HUSH + heads[0].need + PAUSE, HUSH + heads[0].need + PAUSE + heads[1].need], whole = Math.ceil((first[3] + LEAD) * 10) / 10; // first: 冒頭の二文の、始めと終わり
+  const flight = course(list, { calm, lead: whole }), chart = timing(news.news, intro.next), g = $('chart').getContext('2d');
+  const grid = [...Array.from({ length: 36 }, (_, i) => [[10 * i - 180, -40], [10 * i - 180, 80]]), ...Array.from({ length: 13 }, (_, i) => [[-180, 10 * i - 40], [180, 10 * i - 40]])];
   const shape = (type, coordinates) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type, coordinates } } });
   const a = $('air').getContext('2d'), speaker = voice(), button = $('voice');
   const said = list.map((r) => ({ ...reading(r), row: { ...r, temp: degrees(r) } })), told = chart.words.map((w) => sentence(w.text));
@@ -50,6 +54,7 @@ export async function trip(_, __, named) {
 
   /** 時刻 t に読む行。{ key, text, need, from, to }。なければ null。 */
   function lineAt(t) {
+    for (const j of [0, 1]) if (t >= first[2 * j] && t <= first[2 * j + 1]) return { key: `o${j}`, ...heads[j], shown: intro.lines[j], from: first[2 * j], to: first[2 * j + 1] };
     const i = cues.findIndex((c) => t >= c.from && t <= c.to); if (i >= 0) return { key: `s${i}`, i, ...said[i], from: cues[i].from, to: cues[i].to };
     const s = t - flight.seconds, j = chart.words.findIndex((w) => s >= w.from && s <= w.to); return j < 0 ? null : { key: `w${j}`, ...told[j], shown: chart.words[j].text, from: chart.words[j].from + flight.seconds, to: chart.words[j].to + flight.seconds };
   }
@@ -74,12 +79,12 @@ export async function trip(_, __, named) {
     const c = line && 'i' in line ? cues[line.i] : null, seen = c ? Math.min(1, (t - c.from) / FADE, (c.to - t) / FADE) : 0; if (!c) return 0;
     const { words } = line; if (name !== line.key) { name = line.key; said_.className = 'row'; put(white, words); put(gold, words); $('note').textContent = words.map((w) => w.text).join(' '); fit(); }
     const n = words.filter((w) => part >= w.at).length - 1, el = white.children[Math.max(0, n)], f = Math.min(1, (part - words[Math.max(0, n)].at) / ((words[n + 1]?.at ?? 1) - words[Math.max(0, n)].at));
-    gold.style.clipPath = `inset(-0.3em ${white.scrollWidth - el.offsetLeft - el.offsetWidth * f}px -0.3em -0.3em)`; return seen;
+    gold.style.clipPath = `inset(-0.3em ${white.offsetWidth - (el.offsetLeft - white.offsetLeft) - el.offsetWidth * f}px -0.3em -0.3em)`; return seen;
   }
   /** 天気図の間の文。読んだ所まで黄色にする。 */
   function passage(line, part) {
     if (name !== line.key) { name = line.key; said_.className = ''; put(white, [{ text: '' }, { text: '' }]); gold.replaceChildren(); $('note').textContent = line.shown; fit(); }
-    const n = Math.round([...line.shown].length * part), [a, b] = white.children; if (a.textContent.length !== n) { a.textContent = line.shown.slice(0, n); b.textContent = line.shown.slice(n); }
+    const all = line.shown.replace(/(による、|日.{2,5}の、|には、|があって、)(?=.{6})/g, '$1\n'), n = Math.round(all.length * part), [a, b] = white.children; if (a.textContent.length !== n) { a.textContent = all.slice(0, n); b.textContent = all.slice(n); } // 言葉の切れ目で行を変える
   }
   /** 読んだ言葉から順に、風、天気、気温を画面に広げる。次の地点へ移る前に、いったん消す。 */
   function breath(t, line, part, pose, map, dt) {
@@ -96,25 +101,27 @@ export async function trip(_, __, named) {
     sheets: light, relief: 9, lod, path: sail,
     sources: { land: shape('MultiPolygon', land), grid: shape('MultiLineString', grid), isobar: shape('MultiLineString', (news.isobars ?? []).filter((b) => b.hPa % 20).map((b) => b.line)), bold: shape('MultiLineString', (news.isobars ?? []).filter((b) => b.hPa % 20 === 0).map((b) => b.line)) },
     layers: [{ id: 'paper', type: 'background', paint: { 'background-color': PAPER, 'background-opacity': 0, 'background-opacity-transition': NOW } }, { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': LAND, 'fill-opacity': 0, 'fill-opacity-transition': NOW, 'fill-antialias': false } }, { id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': GRID, 'line-width': 1, 'line-opacity': 0, 'line-opacity-transition': NOW } }, ...[['isobar', 0.9], ['bold', 2]].map(([id, w]) => ({ id, type: 'line', source: id, layout: { 'line-join': 'round' }, paint: { 'line-color': '#dfe9f1', 'line-width': w, 'line-opacity': 0, 'line-opacity-transition': NOW } }))],
+    before: { seconds: whole, view: (t, from, w, h) => open(t, whole, from, w, h), cover: (t) => cover(back(t, whole)) },
     after: { seconds: chart.seconds, view: rise, cover },
     /** 軌道が決まったら呼ぶ。地点の言葉を出す時を決める。 */
     set(made, ground, map) {
-      floor = ground; hops = made.hops; // 計器: 方位は地図の部品のコンパス、写真の届き具合は持ち主のタコメーター。雲の上に出すので、地図の中ではなく別の枠に置く
+      floor = ground; hops = [{ from: whole - 1.6, to: whole, turn: 25 }, ...made.hops]; // 計器: 方位は地図の部品のコンパス、写真の届き具合は持ち主のタコメーター。雲の上に出すので、地図の中ではなく別の枠に置く
       if (!$('dials').children.length) $('dials').append(new NavigationControl({ showZoom: false }).onAdd(map), new TileTachometerControl({ theme: 'dark' }).onAdd(map));
-      $('voice').hidden = false; cues = made.cues.map((c, i, all) => ({ name: c.name.ja, from: i ? c.from - LEAD : 0.3, to: i === all.length - 1 ? flight.seconds + 0.8 : c.to + TAIL })); },
+      $('voice').hidden = false; cues = made.cues.map((c, i, all) => ({ name: c.name.ja, from: c.from - LEAD, to: i === all.length - 1 ? flight.seconds + 0.8 : c.to + TAIL })); },
     /** 飛んでいる、止めた、終わった、の知らせ。 */
     state(s) { playing = s === 'flying'; if (!playing) speaker.hush(); last = 0; },
     /** 時刻 t の言葉、空気、天気図を出し、時計の速さを返す。pose: 目の姿勢。 */
     show(t, map, pose) {
       const now = performance.now() / 1000, dt = last ? Math.min(0.1, now - last) : 0; last = now; if (was !== null && t < was - 1) speaker.again(); was = t; if (playing && !calm) air += dt;
       const read = lineAt(t), part = follow(t, read, dt);
-      const after = t - flight.seconds, line = after > 0 ? saying(chart.words, after) : null, seen = station(t, read, part); if (line && read) passage(read, part); breath(t, read, part, pose, map, dt);
-      $('news').style.opacity = 1; const d = dates[+(after > 0 && cover(after) > 0.5)]; if ($('when').textContent !== d) $('when').textContent = d; $('said').style.opacity = line ? line.seen : seen;
-      const o = after > 0 ? cover(after) : 0; if (!!o !== flat) { flat = !!o; map.setTerrain(flat ? null : { source: 'dem', exaggeration: 1 }); } // 天気図は平ら。地形の上に重ねると、変わる途中の絵が残る
-      if (o !== faded) { faded = o; map.setPaintProperty('paper', 'background-opacity', o); map.setPaintProperty('land', 'fill-opacity', o); map.setPaintProperty('grid', 'line-opacity', o); for (const id of ['isobar', 'bold']) map.setPaintProperty(id, 'line-opacity', 0.55 * o); }
+      const after = t - flight.seconds, line = read?.shown ? read : null, seen = station(t, read, part); if (line) passage(line, part); breath(t, read, part, pose, map, dt);
+      $('news').style.opacity = 1; const d = dates[+(after > 0 && cover(after) > 0.5)]; if ($('when').textContent !== d) $('when').textContent = d; $('said').style.opacity = line ? Math.min(1, (t - line.from) / FADE, (line.to - t) / FADE) : seen;
+      const o = after > 0 ? cover(after) : t < whole ? cover(back(t, whole)) : 0; if (!!o !== flat) { flat = !!o; map.setTerrain(flat ? null : { source: 'dem', exaggeration: 1 }); map.setProjection({ type: flat ? 'globe' : 'mercator' }); } // 天気図は、起伏のない地球儀に描く(地形に重ねると、変わる途中の絵が残る)。切り替えるときは狭い所を見ているので、平らな地図と同じ絵
+      if (o !== faded) { faded = o; map.setPaintProperty('paper', 'background-opacity', o); map.setPaintProperty('land', 'fill-opacity', o); map.setPaintProperty('grid', 'line-opacity', o); for (const id of ['isobar', 'bold']) map.setPaintProperty(id, 'line-opacity', after > 0 ? 0.55 * o : 0); }
       if (!o && clean) return rate;
       sheet(g, 2); clean = !o;
-      if (o) draw(g, after, news, chart.marks, (p) => { const q = map.project(p); return [q.x, q.y]; }, air);
+      const spot = (p) => { const q = map.project(p); return [q.x, q.y]; }; if (o && after <= 0) blank(g, t, whole, list.map((r) => r.at), spot);
+      if (o && after > 0) draw(g, after, news, chart.marks, spot, air, (p) => map.getCenter().distanceTo(new LngLat(...p)) > FAR);
       return rate;
     },
   };

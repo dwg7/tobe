@@ -16,6 +16,7 @@ import { pick, words } from './words.js';
  * path 飛び方を軌道にする部品(なければ compile.js)、
  * sheets(縮尺のずれ) 写真の重ね方、relief 標高のいちばん細かい縮尺、lod 遠くをどれだけ粗くするか(MapLibre の calculateTileZoom)、
  * only: 画面の言葉を一つに決めるとき、その言語。
+ * before: { seconds, view(秒, 飛び始めの視点, 幅, 高さ), cover(秒) } 飛び始めの間の、地図の視点。軌道の初めの seconds 秒に重ねる。
  * after: { seconds, view(秒, 初めの視点, 幅, 高さ), cover(秒) } 飛び終えた後に続ける、地図の視点。cover は写真が隠れる濃さ。 */
 export async function stage(journey, { only } = {}) {
 const $ = (id) => document.getElementById(id), now = () => performance.now(), opened = now();
@@ -29,7 +30,7 @@ const trip = await journey(location, lang, (title) => { document.title = $('ask'
 if (trip.stop) { $('ask').textContent = ''; stop(trip.stop.why, trip.stop.how); $('fix').append(...(trip.stop.fixes ?? []).map(({ label, href }) => Object.assign(document.createElement('a'), { textContent: label, href }))); await new Promise(() => {}); }
 const { plan, sea: seas } = trip; $('left').textContent = trip.left;
 const SEA = '#16405f', COARSE = 8, SIDE = 12000, PATIENCE = 6000, AHEAD = 12, GIVE_UP = 20000;
-const flight = trip.flight ?? direct(plan), after = trip.after, whole = flight.seconds + (after?.seconds ?? 0);
+const flight = trip.flight ?? direct(plan), after = trip.after, before = trip.before, whole = flight.seconds + (after?.seconds ?? 0);
 const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
 
@@ -78,7 +79,7 @@ const coarser = (map) => (zoom, flat, up, center) => trip.lod(zoom, flat, up, ce
 function needs(map, tour, height, viewAt) {
   const first = new Map(), d = tour.duration, from = viewAt(0);
   for (let t = 0; t <= d; t += d > 90 ? 0.2 : 0.1) {
-    if (hidden(t)) break;
+    if (hidden(t)) continue;
     map.jumpTo(viewAt(t));
     for (const sheet of [{ id: 'dem' }, ...prints]) {
       const { id, kind = id, from: low = 0 } = sheet, s = style.sources[id]; if (map.getZoom() < low - 0.05 || !seen(sheet, height(t))) continue;
@@ -97,9 +98,11 @@ function needs(map, tour, height, viewAt) {
   return [...first].map(([key, t]) => ({ key, need: Math.max(0, t - (coarse(key) ? AHEAD : 0.8)), due: Math.max(0, t - 0.8) })); // 粗い写真は、使う時よりずっと先に取る
 }
 const view = (camera, h) => mapViewOf(camera, h, 85, FOV);
-/** 飛び終えた後、写真がすっかり隠れたか。 */
-const hidden = (t) => !!after && t > flight.seconds && after.cover(t - flight.seconds) >= 1;
-/** michiyuki に渡す地図。飛び終えた後の視点(later)があればそれにするほかは、地図そのもの。 */
+/** 飛び始める前と飛び終えた後、写真がすっかり隠れているか。 */
+const hidden = (t) => (!!after && t > flight.seconds && after.cover(t - flight.seconds) >= 1) || (!!before && t < before.seconds && before.cover(t) >= 1);
+/** 視点を、軌道ではなく旅が決める時か。 */
+const away = (t) => (!!after && t > flight.seconds) || (!!before && t < before.seconds);
+/** michiyuki に渡す地図。旅が決める視点(later)があればそれにするほかは、地図そのもの。 */
 const staged = (map, later) => new Proxy(map, { get: (m, k) => (k === 'jumpTo' ? (v) => m.jumpTo(later() ?? v) : typeof m[k] === 'function' ? m[k].bind(m) : m[k]) });
 
 /** 目の前の山が地平線にかかるなら、山の手前にもやを置かない。24km 先までの地面を、見ている向きに調べる。 */
@@ -140,7 +143,7 @@ async function start() {
   Object.assign(window.tobe, { tour, made, ground });
   if (low < 300 || log.unknown || Math.abs(tour.duration - whole) > 0.05) return stop(say.unsafe, say.review);
 
-  const camera = (t) => view(tour.sample(t).camera, viewport.height), landing = after && camera(flight.seconds), viewAt = (t) => (after && t > flight.seconds ? after.view(t - flight.seconds, landing, viewport.width, viewport.height) : camera(t));
+  const camera = (t) => view(tour.sample(t).camera, viewport.height), landing = after && camera(flight.seconds), { width: W, height: H } = viewport, viewAt = (t) => (!away(t) ? camera(t) : t > flight.seconds ? after.view(t - flight.seconds, landing, W, H) : before.view(t, camera(before.seconds), W, H));
   trip.set?.(made, ground, map);
 
   /** 高さに合わせて、写真を入れ替える。 */
@@ -184,7 +187,7 @@ async function start() {
     log.sum = { wait_s: log.marks.ready / 1000, fps: Math.round(1000 / at(0.5)), slow5_ms: at(0.95), over50ms: f.filter((x) => x > 50).length, frames: f.length, tiles: log.planned, slipped: store.slipped(log.t0, 0.8), slipped_at: store.slipTimes(log.t0, 0.8), unplanned: store.count.unplanned, failed: store.count.failed, MB: +(store.count.bytes / 1e6).toFixed(1), clearance_m: log.clearance, screen: `${innerWidth}x${innerHeight}@${devicePixelRatio}` };
     if (options.has('info')) { $('info').hidden = false; $('info').textContent = Object.entries(log.sum).map(([k, v]) => `${k} ${v}`).join('\n'); }
   };
-  const fly = () => { log.t0 ??= now(); state('flying'); handle = playShots(staged(map, () => (after && clock > flight.seconds ? viewAt(clock) : null)), tour.script, { groundAt: ground, fov_deg: FOV, ignoreInput: () => true, onFrame: frame, onEnd: (r) => { if (r === 'done') { state('ended'); log.after ??= { ...store.count }; mark('done'); report(); } } }); };
+  const fly = () => { log.t0 ??= now(); state('flying'); handle = playShots(staged(map, () => (away(clock) ? viewAt(clock) : null)), tour.script, { groundAt: ground, fov_deg: FOV, ignoreInput: () => true, onFrame: frame, onEnd: (r) => { if (r === 'done') { state('ended'); log.after ??= { ...store.count }; mark('done'); report(); } } }); };
   const press = () => { const s = document.body.dataset.state; if (s === 'flying') { handle.setRate(0); state('paused'); } else if (s === 'paused') { state('flying'); handle.setRate(1); } else if (s === 'ended' || s === 'waiting') fly(); };
   $('go').onclick = (e) => { e.stopPropagation(); press(); };
   $('map').onclick = () => { if (['flying', 'paused'].includes(document.body.dataset.state)) press(); };
@@ -192,7 +195,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && document.body.dataset.state === 'flying') press(); });
   window.tobe.show = (t) => { if (!handle || document.body.dataset.state === 'ended') fly(); state('paused'); handle.setRate(0); handle.seek(t); }; window.tobe.play = () => handle.setRate(1);
   mark('fly');
-  if (calm || document.hidden || options.has('wait')) { map.jumpTo(camera(0)); veilHorizon(map, made.poses[0], ground); state('waiting'); } else fly();
+  if (calm || document.hidden || options.has('wait')) { map.jumpTo(viewAt(0)); frame(0); state('waiting'); } else fly();
 }
 await start().catch((e) => { console.error(e); stop(say.broke, `${say.again} (${e.message})`); });
 }

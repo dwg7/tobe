@@ -1,10 +1,11 @@
 // 天気図: 漁業気象を、読み上げの順に、いつ、どこへ書き込むかを決めて描く(通信も原稿の形も知らない)。時刻だけで決まるので、止めても戻しても同じに見える。
 import { symbol, drawable } from './symbol.js';
 import { curve } from './course.js';
+import { lens } from '../lens.js';
 import station from './station.json' with { type: 'json' };
 
 const RISE = 7, LOOK = 3.5, HOLD = 4;                       // 上がる秒、各地の記号を見る秒、書き終えてから見る秒
-const SPEED = 9, LEAST = 3.5, GAP = 0.5, BRIEF = 0.7, FADE = 0.4; // 1秒の字数、最短の秒数、間、読まずに書き込むだけの秒、出入り
+const SPEED = 9, LEAST = 3.5, GAP = 0.5, BRIEF = 0.7; // 1秒の字数、最短の秒数、間、読まずに書き込むだけの秒
 const BUDGET = 34, LONG = 70, JAPAN = [138, 37], NEAR = 2200; // 文を読む秒数の合計、文の長さの上限(縮めない)、日本からの近さ km
 const HARD = /着氷|霧|しけ|強い風/, SEA = /オホーツク海|日本海|日本の|三陸|関東|東海道|四国沖|東シナ海|沖縄|千島近海|北海道/;
 const INK = { high: '#8fd0ff', low: '#ffa08c', warm: '#ff8f7d', cold: '#7fbcff', joined: '#d3a2ff' };
@@ -18,10 +19,10 @@ const ease = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 -
 const read = (text) => Math.max(LEAST, [...text].length / SPEED);
 
 /** 時刻の割り振り。返り値は { seconds, words: [{ text, from, to }], marks: [{ from, item }] }。時刻は、上がり始めてからの秒。 */
-export function timing(news) {
+export function timing(news, first = '') {
   const rank = news.map((n, i) => ({ i, text: n.text, far: Math.min(...n.systems.slice(0, 1).map((s) => km(s.at, JAPAN)), HARD.test(n.text) && !n.at.length && SEA.test(n.text) ? 600 : Infinity) })).filter((r) => r.far < NEAR && [...r.text].length <= LONG).sort((a, b) => a.far - b.far);
   const said = new Set(); let left = BUDGET; for (const r of rank) if (read(r.text) <= left) { said.add(r.i); left -= read(r.text); }
-  let t = RISE + LOOK; const words = [], marks = [];
+  let t = RISE + LOOK; const words = first ? [{ text: first, from: 1.2, to: 1.2 + read(first) }] : [], marks = []; // first: 上がる間に読む、つなぎの文
   news.forEach((item, i) => {
     const drawn = item.systems.length || item.fronts.length || item.isobar; if (!drawn && !said.has(i)) return;
     marks.push({ from: t, item, said: said.has(i) ? read(item.text) : 0 });
@@ -32,19 +33,31 @@ export function timing(news) {
 
 /** 天気図のどこを映すか。はじめは日本、そのあと広く。w, h: 画面の大きさ。 */
 const frameOf = (w, h, [x0, y0, x1, y1]) => {
-  const my = (lat) => 0.5 - Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) / (2 * Math.PI), a = my(y1), b = my(y0), tall = h * 0.72; // 下の3割は、言葉のために空ける
-  const world = Math.min(w / ((x1 - x0) / 360), tall / (b - a)), c = (a + b) / 2 + (h * 0.09) / world;
-  return { zoom: Math.log2(world / 512), center: [(x0 + x1) / 2, (Math.atan(Math.exp((0.5 - c) * 2 * Math.PI)) * 360) / Math.PI - 90] };
+  const lat = (y0 + y1) / 2, cos = Math.cos(lat * RAD), far = h / 2 / Math.tan((lens(w, h).fov * RAD) / 2), size = (half, a) => half / (Math.sin(a) - (half * (1 - Math.cos(a))) / far); // 遠近があるので、端ほど小さく見える
+  const radius = Math.min(size(w / 2, ((x1 - x0) / 2) * RAD * cos), size(h * 0.36, ((y1 - y0) / 2) * RAD)); // 地球の半径 px。下の3割は、言葉のために空ける
+  const low = lat - (h * 0.09) / radius / RAD; return { zoom: Math.log2((radius * 2 * Math.PI * Math.cos(low * RAD)) / 512), center: [(x0 + x1) / 2, low] };
 };
+const RAD = Math.PI / 180, LEAN = 24;                       // LEAN: 広く見るときの傾き。向こうに地球の縁が見える
 const HOME = [122.5, 23.5, 147.5, 46], WIDE = [114, 19, 164, 59];
 /** 上がり始めて t 秒の視点。from: 上がり始めの視点。 */
 export function rise(t, from, w, h) {
   const home = frameOf(w, h, HOME), wide = frameOf(w, h, WIDE), k = ease(t / RISE), out = ease((t - RISE - LOOK + 1) / 6), to = { zoom: mix(home.zoom, wide.zoom, out), center: home.center.map((v, i) => mix(v, wide.center[i], out)) };
   const zoom = mix(from.zoom, to.zoom, k), scale = (z) => 2 ** -z, f = k >= 1 ? 1 : (scale(zoom) - scale(from.zoom)) / (scale(to.zoom) - scale(from.zoom)); // 引いた分だけ、中心を寄せる
-  return { zoom, center: from.center.map((v, i) => mix(v, to.center[i], f)), pitch: from.pitch * (1 - ease(t / (RISE * 0.75))), bearing: from.bearing * (1 - k), elevation: (from.elevation ?? 0) * (1 - k) };
+  return { zoom, center: from.center.map((v, i) => mix(v, to.center[i], f)), pitch: from.pitch * (1 - ease(t / (RISE * 0.75))) + LEAN * out, bearing: from.bearing * (1 - k), elevation: (from.elevation ?? 0) * (1 - k) };
 }
 /** 写真が天気図に変わる濃さ。 */
 export const cover = (t) => ease((t - RISE * 0.42) / (RISE * 0.3));
+
+/** 冒頭の視点。終わりの天気図へ上がる動きを、逆にたどって降りる。返り値は、rise と cover に渡す時刻。t: 飛び始めてからの秒。whole: 冒頭の長さ。 */
+export const DIVE = 3.6;                                     // 地球儀から初めの地点へ降りる秒
+export const back = (t, whole) => { const d = whole - DIVE; return t < d ? RISE + (LOOK + 5) * (1 - t / d) : RISE * Math.max(0, (whole - t) / DIVE); };
+/** 冒頭は、少し西から回って来る。 */
+export const open = (t, whole, from, w, h) => { const v = rise(back(t, whole), from, w, h), turn = 1 - ease(t / (whole - DIVE)); return { ...v, center: [v.center[0] - 38 * turn, v.center[1]] }; };
+/** 冒頭の天気図: まだ何も書いていない、各地の丸だけ。読む順に置く。 */
+export function blank(g, t, whole, spots, at) {
+  const d = whole - DIVE, gone = 1 - ease((t - d - 0.6) / 0.8); g.lineWidth = 1.4; g.strokeStyle = '#fff'; g.fillStyle = '#0d2f52';
+  spots.forEach((p, i) => { const k = ease((t - 0.8 - (i / spots.length) * (d - 1.8)) / 0.5); if (!k || !gone) return; const [x, y] = at(p); g.globalAlpha = k * gone; g.beginPath(); g.arc(x, y, 3.6 + 5 * (1 - k), 0, 2 * Math.PI); g.fill(); g.stroke(); }); g.globalAlpha = 1;
+}
 
 /** 前線。記号は、進む側(低気圧から外へたどって左)に付ける。停滞前線は、北に丸、南に三角。 */
 function front(g, { kind, line }, at, k) {
@@ -72,9 +85,11 @@ function spin(g, x, y, kind, k, air, r) {
 /** 進む向きと速さの矢印。長さは速さ。この先に着く所を示すものではない。 */
 function arrow(g, x, y, { to, kmh }, ink, k) { const a = (to * Math.PI) / 180, l = (16 + 0.7 * kmh) * k; g.save(); g.translate(x + 25 * Math.sin(a), y - 25 * Math.cos(a)); g.rotate(a); g.globalAlpha = k; g.strokeStyle = g.fillStyle = ink; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -l); g.stroke(); g.beginPath(); g.moveTo(-6, -l); g.lineTo(0, -l - 10); g.lineTo(6, -l); g.fill(); g.restore(); }
 
-/** 上がり始めて t 秒の天気図を描く。air: 渦が流れた秒。g: 2D の描画先(画面の大きさ)。at([経度, 緯度]): 画面の位置。 */
-export function draw(g, t, { rows, ships }, marks, at, air = 0) {
-  const spots = [...rows.map((r) => ({ ...r, at: station[r.name]?.at })), ...ships].filter((s) => s.at && drawable(s.sky) && s.sky);
+/** 上がり始めて t 秒の天気図を描く。air: 渦が流れた秒。g: 2D の描画先(画面の大きさ)。at([経度, 緯度]): 画面の位置。behind([経度, 緯度]): 地球の裏側か。
+ * 地球儀の上では北の向きが場所で変わるので、風と動きの矢印は、その場の北に合わせる。 */
+export function draw(g, t, { rows, ships }, marks, at, air = 0, behind = () => false) {
+  const north = ([lng, lat]) => { const a = at([lng, lat - 0.5]), b = at([lng, lat + 0.5]); return (Math.atan2(b[0] - a[0], a[1] - b[1]) * 180) / Math.PI; };
+  const spots = [...rows.map((r) => ({ ...r, at: station[r.name]?.at })), ...ships].filter((s) => s.at && drawable(s.sky) && s.sky && !behind(s.at));
   const shown = ease((t - RISE * 0.72) / 1.2); if (!shown) return;
   const some = (from, long = 0.6) => ease((t - from) / long), px = at([140, 35])[0] - at([139, 35])[0], size = Math.min(5, Math.max(3.1, px * 0.24));
   const now = ({ from, said }) => (said ? some(from, 0.8) * (1 - some(from + said - 0.2, 0.7)) : 0); // いま読んでいるもの
@@ -84,14 +99,13 @@ export function draw(g, t, { rows, ships }, marks, at, air = 0) {
     const p = curve(item.isobar.line, 14).map(at), n = Math.max(2, Math.ceil(p.length * some(from, 1.3))); g.strokeStyle = '#ffffffd0'; g.lineWidth = 1.6; g.lineJoin = 'round'; g.beginPath(); p.slice(0, n).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.stroke();
     g.globalAlpha = some(from); const [x, y] = at(item.isobar.line[0]); text(g, item.isobar.hPa, x, y, 11, '#fff'); g.globalAlpha = 1;
   }
-  for (const { from, item } of marks) if (t > from) item.fronts.forEach((f, i) => { const k = some(from + 0.3 * i, 1.2); if (k) front(g, f, at, k); });
-  g.globalAlpha = shown * mix(1, 0.75, some(RISE + LOOK, 3)); for (const s of spots) { const [x, y] = at(s.at); symbol(g, x, y, size, s); } g.globalAlpha = 1;
+  for (const { from, item } of marks) if (t > from) item.fronts.forEach((f, i) => { if (f.line.some(behind)) return; const k = some(from + 0.3 * i, 1.2); if (k) front(g, f, at, k); });
+  g.globalAlpha = shown * mix(1, 0.75, some(RISE + LOOK, 3)); for (const s of spots) { const [x, y] = at(s.at); symbol(g, x, y, size, s, undefined, undefined, north(s.at)); } g.globalAlpha = 1;
   for (const { from, item, said } of marks) if (t > from) item.systems.forEach((s, i) => {
+    if (behind(s.at)) return;
     const [x, y] = at(s.at), k = some(from + 0.3 * i, 0.5); g.globalAlpha = k;
     const read = i ? 0 : now({ from, said }); spin(g, x, y, s.kind, k * (0.32 + 0.68 * read), air, 34 + 20 * read); g.globalAlpha = k; // どれも静かに回り、読んでいるものは大きく回る
-    if (read && s.move) { arrow(g, x, y, s.move, INK[s.kind], read); g.globalAlpha = k; }
+    if (read && s.move) { arrow(g, x, y, { ...s.move, to: s.move.to + north(s.at) }, INK[s.kind], read); g.globalAlpha = k; }
     text(g, s.kind === 'high' ? '高' : /台風/.test(s.name) ? '台' : /熱帯/.test(s.name) ? '熱' : '低', x, y - 4, 21, INK[s.kind], 700); text(g, s.hPa, x, y + 12, 10, '#fff'); g.globalAlpha = 1;
   });
 }
-/** 時刻 t に出す言葉と、その濃さ。 */
-export const saying = (words, t) => { const c = words.find((x) => t >= x.from && t <= x.to); return c ? { text: c.text, seen: Math.min(1, (t - c.from) / FADE, (c.to - t) / FADE) } : null; };

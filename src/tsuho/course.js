@@ -29,19 +29,19 @@ export const visits = (rows) => rows.filter((r) => station[r.name] && !station[r
 /** 風に乗るときの速さ km/秒。実際の風速ではなく、風力の違いが体で分かるように強めてある。 */
 export const ride = (force) => 0.55 + 0.42 * force;
 
-/** visits の返り値から、飛び方を作る。calm: 動きを減らす設定なら true(どこでも静かに流れる)。 */
-export function course(list, { calm = false } = {}) {
+/** visits の返り値から、飛び方を作る。lead: 初めの地点の言葉を読み始めるまでの秒(冒頭の間も、風に乗っている)。calm: 動きを減らす設定なら true(どこでも静かに流れる)。 */
+export function course(list, { calm = false, lead = 0 } = {}) {
   const map = plane(35), at = list.map((r) => map.in(r.at)), end = at.length - 1; let time = 0;
   const parts = at.map((p, i) => {
     const w = list[i].wind, [a, b] = i === end ? [at[i - 1], p] : [at[Math.max(0, i - 1)], at[i + 1]], L = gap(a, b), r = ((w?.from + 180) * Math.PI) / 180; // 風のない地点は、行く先へ向く
-    const go = i < end && w ? [Math.sin(r), Math.cos(r)] : a.map((v, k) => (b[k] - v) / L), speed = i === end ? LAST.speed : calm ? ride(0) : ride(w?.force ?? 0), stay = i === end ? LAST.stay : STAY, back = i === end ? LAST.far : BEFORE + speed * stay;
+    const go = i < end && w ? [Math.sin(r), Math.cos(r)] : a.map((v, k) => (b[k] - v) / L), speed = i === end ? LAST.speed : calm ? ride(0) : ride(w?.force ?? 0), stay = i === end ? LAST.stay : STAY + (i ? 0 : lead), back = i === end ? LAST.far : BEFORE + speed * stay;
     return { p: p.map((v, k) => v - go[k] * back), v: go.map((v) => v * speed), stay, face: (Math.atan2(...go) * 180) / Math.PI };
   });
   const on = (s, t) => s.p.map((v, k) => v + s.v[k] * t);
   parts.forEach((s, i) => { if (i) { const b = parts[i - 1]; s.hop = Math.round(Math.min(SLOW, QUICK + gap(on(b, b.stay), s.p) / FAR) / DT) * DT; s.face = b.face + turnOf(s.face - b.face); time += s.hop; } s.from = time; time += s.stay; s.to = time; });
   const seconds = Math.round(time); parts[end].stay += seconds - time; parts[end].to = seconds;
   const line = parts.flatMap((s) => [s.p, on(s, s.stay)]);
-  return { seconds, line: resample(line, 2).map(map.out), exaggeration: 1, parts, sights: list.map((r) => ({ name: { ja: r.name }, at: r.at, height: HEIGHT })) };
+  return { seconds, lead, line: resample(line, 2).map(map.out), exaggeration: 1, parts, sights: list.map((r) => ({ name: { ja: r.name }, at: r.at, height: HEIGHT })) };
 }
 
 /** 飛び方を軌道にする。返り値の形は compile.js と同じで、hops: [{ from, to, turn }] に、移る時と、向きの変わる角度を足す。 */
@@ -64,7 +64,7 @@ export function sail(flight, _, ground, { tilt = 0 } = {}) {
   const look = soften(poses.map((p) => [p.pitch]), 0.25 / DT); poses.forEach((p, j) => { p.pitch = look[j][0]; });
   return {
     script: { shots: [{ type: 'poses', step_s: flight.seconds / n, eyes: poses.map((p) => [p.lng, p.lat, p.alt, p.bearing, p.pitch]) }] }, poses, alt, heights: alt.map((h, j) => Math.max(0.3, (h - under[j]) / 1000)), eyes: at.map((a) => map.out(a.q)), step: DT,
-    cues: parts.map((s, k) => ({ name: flight.sights[k].name, from: s.from, to: s.to })), hops: parts.slice(1).map((s, k) => ({ from: parts[k].to, to: s.from, turn: Math.abs(s.face - parts[k].face) })),
+    cues: parts.map((s, k) => ({ name: flight.sights[k].name, from: k ? s.from : flight.lead, to: s.to })), hops: parts.slice(1).map((s, k) => ({ from: parts[k].to, to: s.from, turn: Math.abs(s.face - parts[k].face) })),
   };
 }
 
