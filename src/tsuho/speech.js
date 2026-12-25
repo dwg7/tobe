@@ -18,6 +18,11 @@ export function reading(row) {
   const long = [name, ...parts].map((s) => lasting(s) - 0.35), all = long.reduce((a, b) => a + b, 0); let sum = 0;
   return { text: name + parts.join(''), need: all + 0.35, words: [`${row.name}では`, ...list].map((w, i) => { const at = sum / all; sum += long[i]; return i ? { text: written(w), kind: kindOf(w), at } : { text: w, kind: 'name', at }; }) };
 }
+/** 画面の字と読みの組 parts を、一続きに読む。rate: 読む速さ。返り値の形は reading と同じ。 */
+export function spelled(parts, rate = 1) {
+  const long = parts.map(([, s]) => lasting(s) - 0.35), all = long.reduce((a, b) => a + b, 0); let sum = 0;
+  return { text: parts.map(([, s]) => s).join(''), need: (all + 0.35) / rate, words: parts.map(([text], i) => { const at = sum / all; sum += long[i]; return { text, at }; }) };
+}
 /** 漁業気象の文の読み。 */
 export const sentence = (s) => { const text = plain(s); return { text, need: lasting(text) }; };
 /** 気温の数字。わからなければ null。 */
