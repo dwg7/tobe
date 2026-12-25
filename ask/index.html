@@ -25,7 +25,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 ui-monospace,"Hira
 <button data-copy="ja">説明をコピー</button>
 <h2>頼みの例</h2>
 <p>押すと、新しいタブで飛びます。</p>
-<ul><li><a href="../#姫路城を回って/飛べ" target="_blank" rel="noopener">姫路城を見せて</a></li><li><a href="../#根室から稚内まで、海岸線を40秒で低く飛べ" target="_blank" rel="noopener">根室から稚内まで、海岸線を40秒で低く飛べ</a></li><li><a href="../#徳島から/室戸岬/高知まで/海岸線を/飛べ" target="_blank" rel="noopener">徳島から高知まで、室戸岬を見ながら海岸を飛んで</a></li><li><a href="../#佐渡島を一周/飛べ" target="_blank" rel="noopener">佐渡島を一周して</a></li><li><a href="../#札幌から白老までJRで行きます" target="_blank" rel="noopener">札幌から白老までJRで行きます</a></li></ul>
+<ul><li><a href="../#姫路城を回って/飛べ" target="_blank" rel="noopener">姫路城を見せて</a></li><li><a href="../#根室から稚内まで、海岸線を40秒で低く飛べ" target="_blank" rel="noopener">根室から稚内まで、海岸線を40秒で低く飛べ</a></li><li><a href="../#徳島から/室戸岬/高知まで/海岸線を/飛べ" target="_blank" rel="noopener">徳島から高知まで、室戸岬を見ながら海岸を飛んで</a></li><li><a href="../#新千歳空港から/成田空港まで/飛べ" target="_blank" rel="noopener">新千歳から成田まで飛べ</a></li><li><a href="../#佐渡島を一周/飛べ" target="_blank" rel="noopener">佐渡島を一周して</a></li><li><a href="../#札幌から白老までJRで行きます" target="_blank" rel="noopener">札幌から白老までJRで行きます</a></li></ul>
 <h2>生成AIに渡す説明</h2>
 <pre data-text="ja">あなたは tobe のリンクを書く係です。tobe は、日本の地図の上を飛んで見せるページです。
 リンクは、頼みの文を / で区切ったものです。私の頼みを、次の形のリンク一つに直してください。
@@ -49,6 +49,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 ui-monospace,"Hira
 場所の書き方
 - 頼みに出てきた場所を、そのまま書く。近くの市の名前に置きかえない。愛称は正式な名前に直す。
 - 市町村、駅、よく知られた山、岬、湖、島、半島は、名前だけを書く。
+- 空港から空港へは、「新千歳空港から/成田空港まで」のように、両方に空港と書く。滑走路に沿って飛び立ち、降りる。位置は付けず、見どころは頼みになければ書かない。
 - ほかの所（城、寺、神社、橋、滝、温泉、公園、建物、町の中の地区など）と、あまり知られていない所には、名前のすぐ後に @緯度,経度 を小数3桁で付ける。だいたいの位置でよい。
 - 川や道に沿う頼みは、その途中の場所を通る順に並べる。
 - 同じ名前がほかにもある市町村は、県の名前から書く（広島県府中市）。
@@ -67,7 +68,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.7 ui-monospace,"Hira
 <button data-copy="en">Copy the instructions</button>
 <h2>Things to ask</h2>
 <p>Tap one to see it fly in a new tab.</p>
-<ul><li><a href="../#around-Himeji-Castle/fly" target="_blank" rel="noopener">Show me Himeji Castle</a></li><li><a href="../#from-Nemuro/to-Wakkanai/along-the-coast/in-40-seconds/low/fly" target="_blank" rel="noopener">Fly low along the coast from Nemuro to Wakkanai in 40 seconds</a></li><li><a href="../#from-Tokushima/Cape-Muroto/to-Kochi/along-the-coast/fly" target="_blank" rel="noopener">Take me from Tokushima to Kochi along the sea, past Cape Muroto</a></li><li><a href="../#around-Sado-Island/fly" target="_blank" rel="noopener">Circle Sado Island</a></li><li><a href="../#from-Sapporo/to-Shiraoi/by-JR/fly" target="_blank" rel="noopener">Take the train from Sapporo to Shiraoi</a></li></ul>
+<ul><li><a href="../#around-Himeji-Castle/fly" target="_blank" rel="noopener">Show me Himeji Castle</a></li><li><a href="../#from-Nemuro/to-Wakkanai/along-the-coast/in-40-seconds/low/fly" target="_blank" rel="noopener">Fly low along the coast from Nemuro to Wakkanai in 40 seconds</a></li><li><a href="../#from-Tokushima/Cape-Muroto/to-Kochi/along-the-coast/fly" target="_blank" rel="noopener">Take me from Tokushima to Kochi along the sea, past Cape Muroto</a></li><li><a href="../#from-New-Chitose-Airport/to-Narita-Airport/fly" target="_blank" rel="noopener">Fly from New Chitose to Narita</a></li><li><a href="../#around-Sado-Island/fly" target="_blank" rel="noopener">Circle Sado Island</a></li><li><a href="../#from-Sapporo/to-Shiraoi/by-JR/fly" target="_blank" rel="noopener">Take the train from Sapporo to Shiraoi</a></li></ul>
 <h2>Instructions for the AI</h2>
 <pre data-text="en">You write links for tobe, a page that flies over a map of Japan.
 A link is my request itself, cut into parts by /. Turn my request into one link like these:
@@ -91,6 +92,7 @@ If I want to see just one place, or go round one island, write around-PLACE inst
 Writing places
 - Write the places I name, not the city nearby. Use English letters, with - for spaces: Mt.-Fuji, Lake-Biwa, Cape-Muroto.
 - Cities, towns, and well-known mountains, capes, lakes, islands and peninsulas: the name only.
+- From airport to airport: write Airport in both names, as in from-New-Chitose-Airport/to-Narita-Airport. The flight takes off and lands along the runways. No position is needed, and no sights unless I name them.
 - Anything else (stations, castles, temples, shrines, bridges, waterfalls, hot springs, parks, buildings, neighborhoods) and any little-known place: put @latitude,longitude with 3 decimals right after the name. A rough position will do.
 - For a river or a road, list places along it in order.
 - If other towns share the name, add the prefecture: Fuchu-Hiroshima.
