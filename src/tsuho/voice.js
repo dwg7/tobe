@@ -9,9 +9,9 @@ export function voice() {
   const pick = () => choose(synth?.getVoices() ?? []);
   pick(); // 声の一覧は、一度聞くと用意される
   const hush = () => { const was = now; now = null; if (was && !was.over) synth.cancel(); };
-  function say(key, text, need) {
+  function say(key, text, need, { rate = SLOW, volume = 1 } = {}) {
     hush(); const u = new SpeechSynthesisUtterance(text), me = { key, need: need * pace, asked: clock(), began: null, over: false, u }; now = me; // u を持っておかないと、終わりの知らせが来ないブラウザがある
-    u.lang = 'ja-JP'; u.rate = SLOW; const v = pick(); if (v) u.voice = v;
+    u.lang = 'ja-JP'; u.rate = rate; u.volume = volume; const v = pick(); if (v) u.voice = v;
     u.onstart = () => { me.began ??= clock(); };
     u.onend = () => { if (now !== me) return; me.over = true; done.add(key); if (!me.began && clock() - me.asked < 0.5) mute.add(key); if (me.began && need > 2) pace = Math.min(2, Math.max(0.5, 0.5 * pace + (0.5 * (clock() - me.began)) / need)); };
     u.onerror = (e) => { if (now === me) { me.over = true; done.add(key); mute.add(key); if (e.error !== 'interrupted' && e.error !== 'canceled') console.warn('voice', e.error); } };

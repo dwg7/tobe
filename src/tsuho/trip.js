@@ -4,7 +4,7 @@ import { tachometer } from '../dials.js';
 import { load, seaAround } from '../journey.js';
 import { latest } from './bulletin.js';
 import { now as current } from './now.js';
-import { opening, jst } from './opening.js';
+import { opening, jst, SIGN } from './opening.js';
 import { course, visits, sail, cloudy } from './course.js';
 import { light } from '../album.js';
 import { timing, rise, cover, draw, open, back, blank, leave, leaving } from './chart.js';
@@ -119,7 +119,7 @@ export async function trip(_, __, named) {
       $('dials').append(tachometer(map)); // コンパスの下に、写真の届き具合を示す、持ち主のタコメーターを足す
       $('voice').hidden = false; cues = made.cues.map((c, i, all) => ({ name: c.name.ja, from: c.from - LEAD, to: i === all.length - 1 ? flight.seconds + 0.8 : c.to + TAIL })); },
     /** 飛んでいる、止めた、終わった、の知らせ。 */
-    state(s) { playing = s === 'flying'; if (!playing) speaker.hush(); last = 0; if (s === 'ended') { name = null; said_.className = ''; fit(); put(white, [{ text: '' }, { text: 'dwg7' }]); gold.replaceChildren(); $('note').textContent = '気象通報ツアー、おわり。dwg7'; said_.style.opacity = 1; } },
+    state(s) { playing = s === 'flying'; if (!playing) speaker.hush(); last = 0; if (s === 'ended') { name = null; said_.className = ''; fit(); put(white, [{ text: '' }, { text: 'dwg7' }]); gold.replaceChildren(); $('note').textContent = '気象通報ツアー、おわり。dwg7'; said_.style.opacity = 1; if (speaker.on) speaker.say('sign', SIGN.text, SIGN.need, SIGN.how); } }, // 印が出るのと一緒に読む。この画面は、読み終わっても残る
     /** 時刻 t の言葉、空気、天気図を出し、時計の速さを返す。pose: 目の姿勢。 */
     show(t, map, pose) {
       const now = performance.now() / 1000, dt = last ? Math.min(0.1, now - last) : 0; last = now; if (was !== null && t < was - 1) speaker.again(); was = t; if (playing && !calm) air += dt;
