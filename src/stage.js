@@ -124,7 +124,8 @@ function open({ lng, lat, alt, bearing }, ground) {
 function veilHorizon(map, pose, ground) {
   $('haze').style.opacity = open(pose, ground);
   const h = map.getCanvas().clientHeight, up = ((90 - map.getPitch()) * Math.PI) / 180, half = Math.tan((map.getVerticalFieldOfView() * Math.PI) / 360);
-  $('haze').style.transform = `translateY(${(h / 2) * (1 - Math.min(Math.tan(up) * 0.85, Math.tan(up - 0.0131)) / half)}px)`;
+  const real = Math.tan(up - 0.0131), drawn = Math.min(Math.tan(up) * 0.85, real), lift = Math.min(1, (real - drawn) / 0.03) * h * 0.032; // 下を見るほど、描かれる縁は本当の地平線から離れて目立つ。もやの濃い所を、縁に重ねる
+  $('haze').style.transform = `translateY(${(h / 2) * (1 - drawn / half) - lift}px)`;
 }
 
 async function start() {
