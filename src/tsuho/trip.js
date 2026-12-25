@@ -17,7 +17,7 @@ const at = (hour) => (hour === 12 ? '正午' : `${hour}時`), SAY = { title: (n)
 const LEAD = 0.25, TAIL = 0.15, FADE = 0.2, HOLD = 1;        // 地点の言葉を、着く何秒前から、離れて何秒後まで出すか。出入りの秒。着いた先の写真を、雲の中で待つ秒数の上限
 const BIG = () => Math.min(32, Math.max(19, innerWidth * 0.034)), SMALL = 9;                                  // 一行の字の大きさの上限と下限 px
 const HUSH = 1.2, PAUSE = 0.7;                              // 冒頭: 言葉を出すまでの間、二文の間(秒)
-const HARD = /警報|おそれ|しけ|強い風|着氷/;              // 前の日の原稿の警戒の文。いまのものに見えないように、発表の日時を添える
+const HARD = /警報|霧|おそれ|しけ|強い風|着氷/;              // 前の日の原稿の警戒の文。いまのものに見えないように、発表の日時を添える
 const GONE = 0.12;                                          // 移る間に、前の地点の天気が消える速さ(秒)
 const SLOWEST = 0.06, QUIET = 0.72;                         // 声が終わるのを待つ間の、いちばん遅い進み方。声を出さないとき、言葉を出し切るまでの割合
 const FAR = 6.7e6;                                          // 天気図の中心からこの長さ(m)より遠い所は、地球の縁の向こうとして描かない
@@ -107,7 +107,7 @@ export async function trip(_, __, named) {
   }
   return {
     plan: { line: flight.line }, left: '', flight, sea: await seaAround(flight.line),
-    sheets: light, relief: 9, lod, path: sail,
+    skins: true, sheets: light, relief: 9, lod, path: sail,
     sources: { land: shape('MultiPolygon', land), grid: shape('MultiLineString', grid), isobar: shape('MultiLineString', (news.isobars ?? []).filter((b) => b.hPa % 20).map((b) => b.line)), bold: shape('MultiLineString', (news.isobars ?? []).filter((b) => b.hPa % 20 === 0).map((b) => b.line)) },
     layers: [{ id: 'paper', type: 'background', paint: { 'background-color': PAPER, 'background-opacity': 0, 'background-opacity-transition': NOW } }, { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': LAND, 'fill-opacity': 0, 'fill-opacity-transition': NOW, 'fill-antialias': false } }, { id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': GRID, 'line-width': 1, 'line-opacity': 0, 'line-opacity-transition': NOW } }, ...[['isobar', 0.9], ['bold', 2]].map(([id, w]) => ({ id, type: 'line', source: id, layout: { 'line-join': 'round' }, paint: { 'line-color': '#dfe9f1', 'line-width': w, 'line-opacity': 0, 'line-opacity-transition': NOW } }))],
     before: { seconds: whole, view: (t, from, w, h) => open(t, whole, from, w, h), cover: (t) => cover(back(t, whole)) },

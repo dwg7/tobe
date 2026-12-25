@@ -6,6 +6,8 @@ import { direct } from './direct.js';
 import { compile } from './compile.js';
 import { larder, inTime } from './tiles.js';
 import { books, sheets, seen } from './album.js';
+import { skin, night } from './skin.js';
+import { scrub } from './scrub.js';
 import { lens } from './lens.js';
 import { notes } from './note.js';
 import { pick, words } from './words.js';
@@ -15,6 +17,7 @@ import { pick, words } from './words.js';
  * flight 飛び方(なければ direct.js が決める)、sources と layers 写真の上に重ねる層、set(軌道) 軌道が決まったとき、show(時刻, 地図) 言葉と絵を自分で出す、
  * path 飛び方を軌道にする部品(なければ compile.js)、
  * sheets(縮尺のずれ) 写真の重ね方、relief 標高のいちばん細かい縮尺、lod 遠くをどれだけ粗くするか(MapLibre の calculateTileZoom)、
+ * skins: true なら、写真と夜の地図を切り替えるボタン(#skin)を出す。
  * only: 画面の言葉を一つに決めるとき、その言語。
  * before: { seconds, view(秒, 飛び始めの視点, 幅, 高さ), cover(秒) } 飛び始めの間の、地図の視点。軌道の初めの seconds 秒に重ねる。
  * after: { seconds, view(秒, 初めの視点, 幅, 高さ), cover(秒) } 飛び終えた後に続ける、地図の視点。cover は写真が隠れる濃さ。 */
@@ -35,7 +38,7 @@ const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
 
 const store = larder({
-  photo: { url: books.photo.url }, wide: { url: books.wide.url }, north: { url: books.north.url },
+  photo: { url: books.photo.url }, wide: { url: books.wide.url }, north: { url: books.north.url }, night: { url: night.url },
   dem: { url: (z, x, y) => `https://stars.optgeo.org/mapterhorn-japan-bridge/${z}/${x}/${y}`, none: 'rgb(128,0,0)' },
 }, { cache: options.has('fresh') ? 'reload' : 'default' }); // ?fresh: 端末に残ったタイルを使わずに測る
 // 写真は現像してから渡す。
@@ -45,7 +48,7 @@ const develop = (book, z, parts) => new Promise((ok, ng) => { const id = ++turn;
 window.tobe.store = store;
 maplibregl.addProtocol('tobe', async ({ url }) => {
   const key = url.slice(7), [kind, z, x, y] = key.split('/');
-  if (kind === 'dem') return { data: (await store.serve(key)).slice(0) };
+  if (kind === 'dem' || kind === 'night') return { data: (await store.serve(key))?.slice(0) ?? new ArrayBuffer(0) };
   return { data: await develop(books[kind], +z, await Promise.all(books[kind].parts(+z, +x, +y).map((k) => store.serve(`${kind}/${k}`)))) };
 });
 maplibregl.setWorkerUrl(new URL('maplibre-gl-worker.mjs', document.baseURI).href);
@@ -76,15 +79,15 @@ const style = {
 /** 旅が決めた写真の細かさ(lod)を、地図の部品の形にする。 */
 const coarser = (map) => (zoom, flat, up, center) => trip.lod(zoom, flat, up, center, map.getCenterElevation() / (40075017 * Math.cos((map.getCenter().lat * Math.PI) / 180)));
 /** 軌道のどこで、どのタイルが要るか。地図の部品に、その時の視点で聞く。 */
-function needs(map, tour, height, viewAt) {
+function needs(map, tour, height, viewAt, only) {
   const first = new Map(), d = tour.duration, from = viewAt(0);
   for (let t = 0; t <= d; t += d > 90 ? 0.2 : 0.1) {
     if (hidden(t)) continue;
     map.jumpTo(viewAt(t));
-    for (const sheet of [{ id: 'dem' }, ...prints]) {
-      const { id, kind = id, from: low = 0 } = sheet, s = style.sources[id]; if (map.getZoom() < low - 0.05 || !seen(sheet, height(t))) continue;
-      for (const { canonical: c } of map.coveringTiles({ tileSize: id === 'dem' ? 2 * s.tileSize : s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain, ...(trip.lod && s.type === 'raster' ? { calculateTileZoom: coarser(map) } : {}) }))
-        for (const k of id === 'dem' ? [`${c.z}/${c.x}/${c.y}`] : books[kind].parts(c.z, c.x, c.y)) if (!first.has(`${kind}/${k}`)) first.set(`${kind}/${k}`, t);
+    for (const sheet of only ?? [{ id: 'dem' }, ...prints]) {
+      const { id, kind = id, from: low = 0 } = sheet, s = style.sources[id] ?? sheet; if (map.getZoom() < low - 0.05 || !seen(sheet, height(t))) continue;
+      for (const { canonical: c } of map.coveringTiles({ tileSize: id === 'dem' ? 2 * s.tileSize : s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain, ...(trip.lod && s.type !== 'raster-dem' ? { calculateTileZoom: coarser(map) } : {}) }))
+        for (const k of id === 'dem' || id === night.id ? [`${c.z}/${c.x}/${c.y}`] : books[kind].parts(c.z, c.x, c.y)) if (!first.has(`${kind}/${k}`)) first.set(`${kind}/${k}`, t);
     }
   }
   map.jumpTo(from);
@@ -93,7 +96,7 @@ function needs(map, tour, height, viewAt) {
   for (const [key, need] of [...first]) {
     const [kind, z, x, y] = key.split('/').map((v, i) => (i ? +v : v));
     if (kind === 'dem') for (let n = 1; z - n >= 5; n++) early(`dem/${z - n}/${x >> n}/${y >> n}`, need);
-    else for (const k of books[kind].above(z, x, y)) early(`${kind}/${k}`, need);
+    else if (books[kind]) for (const k of books[kind].above(z, x, y)) early(`${kind}/${k}`, need);
   }
   return [...first].map(([key, t]) => ({ key, need: Math.max(0, t - (coarse(key) ? AHEAD : 0.8)), due: Math.max(0, t - 0.8) })); // 粗い写真は、使う時よりずっと先に取る
 }
@@ -146,13 +149,25 @@ async function start() {
   const camera = (t) => view(tour.sample(t).camera, viewport.height), landing = after && camera(flight.seconds), { width: W, height: H } = viewport, viewAt = (t) => (!away(t) ? camera(t) : t > flight.seconds ? after.view(t - flight.seconds, landing, W, H) : before.view(t, camera(before.seconds), W, H));
   trip.set?.(made, ground, map);
 
+  let clock = 0;
   /** 高さに合わせて、写真を入れ替える。 */
   const height = (t) => made.heights[Math.min(made.heights.length - 1, Math.round(t / made.step))], laid = {};
-  const lay = (t) => { for (const p of prints) { const o = hidden(t) ? 0 : Math.round(seen(p, height(t)) * 50) / 50; if (laid[p.id] === o) continue; if (!!laid[p.id] !== !!o || !(p.id in laid)) map.setLayoutProperty(p.id, 'visibility', o ? 'visible' : 'none'); if (o) map.setPaintProperty(p.id, 'raster-opacity', o); laid[p.id] = o; } };
+  const lay = (t) => { for (const p of prints) { const o = hidden(t) || cloth?.on ? 0 : Math.round(seen(p, height(t)) * 50) / 50; if (laid[p.id] === o) continue; if (!!laid[p.id] !== !!o || !(p.id in laid)) map.setLayoutProperty(p.id, 'visibility', o ? 'visible' : 'none'); if (o) map.setPaintProperty(p.id, 'raster-opacity', o); laid[p.id] = o; } };
+
+  // 写真と夜の地図の切り替え。使わない方のタイルは、取るのをやめる。
+  const cloth = trip.skins ? skin(map, { seas: seas.map((_, i) => `sea${i}`), day: { sky: style.sky, sea: SEA }, coarser: trip.lod && coarser(map) }) : null; let day = [], dark = null;
+  const change = async () => {
+    const b = $('skin'), on = !cloth.on; b.disabled = true;
+    store.drop((k) => k.startsWith('night/') !== on && !k.startsWith('dem/')); store.plan((on ? dark : day).filter(({ due }) => due >= clock - 1));
+    await cloth.turn(on).then(() => { document.body.classList.toggle('night', on); b.textContent = on ? '写真' : '地図'; b.setAttribute('aria-label', on ? '空中写真に切り替える' : '夜の色の地図に切り替える'); lay(clock); }, (e) => { console.error(e); (log.errors ??= []).push(String(e)); });
+    b.disabled = false;
+  };
+  if (cloth) $('skin').onclick = (e) => { e.stopPropagation(); change(); };
 
   // 3. 使う順にタイルを取り、最後まで間に合う見込みになったら飛ぶ。待つのは6秒まで。
   map.setCenterClampedToGround(false);
   const list = needs(map, tour, height, viewAt); log.planned = list.length; log.kinds = list.reduce((o, { key }) => { const k = key.split('/').slice(0, 2).join(' '); o[k] = (o[k] ?? 0) + 1; return o; }, {}); mark('planned');
+  if (cloth) { day = list; dark = needs(map, tour, height, viewAt, [night]); $('skin').hidden = false; }
   store.plan(list);
   lay(0); // 道が決まるまで、写真を取りに行かせない
   const began = now(), got0 = store.count.got;
@@ -169,7 +184,7 @@ async function start() {
   mark('ready'); log.leftAtStart = store.left(); log.atStart = { ...store.count };
 
   // 4. 飛ぶ。
-  const note = notes(made.cues.map((c) => ({ ...c, name: c.name[lang] })), tour.duration); let handle = null, last = 0, clock = 0;
+  const note = notes(made.cues.map((c) => ({ ...c, name: c.name[lang] })), tour.duration); let handle = null, last = 0;
   const tell = (t) => {
     const n = note(t), el = $('note'); el.style.opacity = n ? n.seen : 0; if (n && el.textContent !== n.name) el.textContent = n.name;
   };
@@ -193,6 +208,9 @@ async function start() {
   $('map').onclick = () => { if (['flying', 'paused'].includes(document.body.dataset.state)) press(); };
   document.addEventListener('keydown', (e) => { if (e.key === ' ' && e.target === document.body) { e.preventDefault(); press(); } });
   document.addEventListener('visibilitychange', () => { if (document.hidden && document.body.dataset.state === 'flying') press(); });
+  // 下端を横に引くと、早送りと巻き戻し。放すと、飛んでいたなら続きから飛ぶ。
+  let going = false;
+  scrub($('rail'), { hold() { going = document.body.dataset.state === 'flying'; window.tobe.show(clock); }, move(p) { handle.seek(Math.min(p * tour.duration, tour.duration - 0.05)); }, drop() { if (going) press(); } }, () => ['flying', 'paused', 'waiting', 'ended'].includes(document.body.dataset.state));
   window.tobe.show = (t) => { if (!handle || document.body.dataset.state === 'ended') fly(); state('paused'); handle.setRate(0); handle.seek(t); }; window.tobe.play = () => handle.setRate(1);
   mark('fly');
   if (calm || document.hidden || options.has('wait')) { map.jumpTo(viewAt(0)); frame(0); state('waiting'); } else fly();

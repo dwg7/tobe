@@ -34,6 +34,8 @@ export function larder(sources, { lanes = 32, cache = 'default' } = {}) {
     get: (key) => want(key).data,
     /** [{ key, need, due }] を取り始める。need: 取る順。 due: 実際に使う秒(なければ need と同じ)。 */
     plan(list) { for (const { key, need, due } of list) want(key, need, due); queue.sort((a, b) => a.need - b.need); pump(); },
+    /** まだ取り始めていないもののうち、test(名前) に合うものをやめる。 */
+    drop(test) { for (let i = queue.length; i--;) { const it = queue[i]; if (!it.started && test(it.key)) { queue.splice(i, 1); have.delete(it.key); it.ng(new Error('dropped')); } } },
     /** 地図からの求め。手元になければ、いちばん先に取る。 */
     async serve(key) {
       const known = have.has(key), it = want(key);

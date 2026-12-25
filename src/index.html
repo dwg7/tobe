@@ -9,7 +9,7 @@
 <style>
 *{box-sizing:border-box;margin:0}
 html,body{height:100%;overflow:hidden;background:#0d2f52;color:#fff;font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
-#map{position:fixed;inset:0;width:100%;height:100dvh;touch-action:manipulation}
+#map{position:fixed;inset:0;width:100%;height:100dvh}
 #map canvas{display:block;position:absolute;inset:0;outline:0}
 #haze{position:fixed;left:0;right:0;top:-6vh;height:24vh;pointer-events:none;will-change:transform;background:linear-gradient(#dfeaf000 14%,#dae7ef66 26%,#d0e0eae0 34%,#c6d8e4e0 45%,#b4cddd66 60%,#9fbfd400)}
 #info{position:fixed;top:max(12px,env(safe-area-inset-top));left:12px;padding:10px;font:12px/1.5 ui-monospace,monospace;background:#06192ecc;border-radius:6px}
@@ -28,7 +28,7 @@ body:not([data-state=stopped]) .stop,body[data-state=stopped] h1{display:none}
 [data-state=flying] #go .p,[data-state=paused] #go .f,[data-state=waiting] #go .f,[data-state=ended] #go .r{display:block}
 [data-state=loading] #go,[data-state=stopped] #go{display:none}
 [data-state=waiting] #go,[data-state=ended] #go{width:76px;height:76px}
-#rail{position:fixed;inset:auto 0 0;height:3px;background:#ffffff26}#bar{height:100%;background:#fff;transform-origin:0 0;transform:scaleX(0)}
+#rail{position:fixed;inset:auto 0 0;height:3px;background:#ffffff26}#rail.held{height:10px}body,#map,#credit,#go{touch-action:pan-y pinch-zoom}#bar{height:100%;background:#fff;transform-origin:0 0;transform:scaleX(0)}
 #credit{position:fixed;left:0;right:0;bottom:3px;padding:3px max(10px,env(safe-area-inset-right)) calc(3px + env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));font-size:9.5px;line-height:1.45;color:#fffc;text-shadow:0 0 3px #06192e,0 0 3px #06192e}
 #credit a{color:inherit}#credit summary{list-style:none;cursor:pointer}#credit summary::-webkit-details-marker{display:none}#credit[open]{background:#06192ecc}
 </style>
