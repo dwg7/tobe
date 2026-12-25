@@ -118,7 +118,7 @@ export async function trip(_, __, named) {
       if (!$('dials').children.length) $('dials').append(new NavigationControl({ showZoom: false }).onAdd(map), new TileTachometerControl({ theme: 'dark' }).onAdd(map));
       $('voice').hidden = false; cues = made.cues.map((c, i, all) => ({ name: c.name.ja, from: c.from - LEAD, to: i === all.length - 1 ? flight.seconds + 0.8 : c.to + TAIL })); },
     /** 飛んでいる、止めた、終わった、の知らせ。 */
-    state(s) { playing = s === 'flying'; if (!playing) speaker.hush(); last = 0; if (s === 'ended') { name = null; said_.className = ''; fit(); put(white, [{ text: '' }, { text: 'おわり' }]); gold.replaceChildren(); $('note').textContent = '気象通報ツアー、おわり'; said_.style.opacity = 1; } },
+    state(s) { playing = s === 'flying'; if (!playing) speaker.hush(); last = 0; if (s === 'ended') { name = null; said_.className = ''; fit(); put(white, [{ text: '' }, { text: 'dwg7' }]); gold.replaceChildren(); $('note').textContent = '気象通報ツアー、おわり。dwg7'; said_.style.opacity = 1; } },
     /** 時刻 t の言葉、空気、天気図を出し、時計の速さを返す。pose: 目の姿勢。 */
     show(t, map, pose) {
       const now = performance.now() / 1000, dt = last ? Math.min(0.1, now - last) : 0; last = now; if (was !== null && t < was - 1) speaker.again(); was = t; if (playing && !calm) air += dt;
