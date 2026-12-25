@@ -11,4 +11,9 @@ test('街の中の白い屋根は抑え、一面の雪は白いまま残す', ()
   const town = tile(roof), snow = tile(() => [250, 250, 250]); paint(town, true, N, null, true); paint(snow, true, N, null, true);
   assert.ok(Math.max(...dot(town, 32, 32)) < 200); assert.deepEqual(dot(snow, 32, 32), [250, 250, 250]);
 });
+test('明るい街の、屋根の多い一角は雪とみなさず、暗い山の雪渓は白いまま残す', () => {
+  const patch = (rest) => tile((x, y) => (x >= 16 && x < 40 && y >= 16 && y < 40 ? ((x + y) % 5 ? [250, 250, 250] : [90, 90, 90]) : rest)), city = patch([165, 165, 165]), hill = patch([60, 60, 60]);
+  paint(city, true, N, null, true); paint(hill, true, N, null, true);
+  assert.ok(dot(city, 28, 28)[0] < 200); assert.ok(dot(hill, 28, 28)[0] > 235);
+});
 test('北海道と気象通報では、まわりを見ずに、白い点をそのまま残す', () => { const d = tile(roof); paint(d, true, N); assert.deepEqual(dot(d, 32, 32), [250, 250, 250]); });
