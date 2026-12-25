@@ -23,6 +23,7 @@
 | 海岸に沿う | [`#根室から/知床岬/網走を回って/宗谷岬/稚内まで/海岸線を/40秒で/低く/飛べ`](https://dwg7.unopengis.org/tobe/#根室から/知床岬/網走を回って/宗谷岬/稚内まで/海岸線を/40秒で/低く/飛べ) |
 | 線路に沿う | [`#札幌から/白老まで/JRで/飛べ`](https://dwg7.unopengis.org/tobe/#札幌から/白老まで/JRで/飛べ) |
 | 島を一周する | [`#佐渡島を一周/飛べ`](https://dwg7.unopengis.org/tobe/#佐渡島を一周/飛べ) |
+| 空港から空港へ、滑走路に沿って | [`#新千歳から成田まで飛べ`](https://dwg7.unopengis.org/tobe/#新千歳から成田まで飛べ) |
 | まっすぐ飛ぶ | [`#東京から/富士山/名古屋まで/飛べ`](https://dwg7.unopengis.org/tobe/#東京から/富士山/名古屋まで/飛べ) |
 | 英語で書く | [`#from-Tokyo/Mt.-Fuji/to-Nagoya/fly`](https://dwg7.unopengis.org/tobe/#from-Tokyo/Mt.-Fuji/to-Nagoya/fly) |
 
@@ -91,6 +92,7 @@ flowchart TD
 | route.js | 海岸か、まっすぐか、線路で、道の線を引く | 時刻、地図 |
 | rail.js | 駅を決め、駅と駅の間の線路をたどる | 地図、時刻 |
 | plan.js | 何を見せるかを決める。だめなら、理由と直し方 | 画面、時刻の割り振り |
+| airport.js | 出発と到着が空港を指すかを決める | 地図、時刻 |
 | fit.js | その秒数で飛べるか。だめなら何秒要るか | 画面、通信 |
 | journey.js | リンクから、計画と海の面をそろえる。データはここで取る | 画面 |
 | flight.js | 頼みのないときに飛ぶ、最初の一本の計画 | 地図、画面 |
@@ -98,6 +100,7 @@ flowchart TD
 | direct.js | 計画から飛び方を決める。目で決めた高さや秒数は、ここにある | 地図、画面 |
 | round.js | 岬や街の周りを回る円弧を決める | 時刻 |
 | line.js | 道の線を、高さに合わせてならす | 時刻 |
+| glide.js | 滑走路から上がり、滑走路へ降りる区間の、高さと進み方を決める | 地図、画面 |
 | pace.js | 高さと時間を配り、決まった秒数に収める | 緯度経度 |
 | compile.js | 飛び方と線と地面から、michiyuki の台本を作る | 画面、通信 |
 | **画面** | | |
@@ -143,6 +146,7 @@ flowchart TD
 - [AGENTS.md](AGENTS.md): このリポジトリで作業するAIのための決まりと手順。人が直すときにも。
 - [docs/ask.md](docs/ask.md): リンクの書式
 - [docs/rail.md](docs/rail.md): 線路に沿う頼み
+- [docs/airport.md](docs/airport.md): 空港から空港へ
 - [docs/acceptance.md](docs/acceptance.md): 飛び方の受入条件
 - [docs/tsuho.md](docs/tsuho.md): 気象通報ツアー
 - [docs/status.md](docs/status.md): いまの状況、測った数字、残る仕事
@@ -156,6 +160,7 @@ flowchart TD
 - 名所: [旅行ログ用データ](https://github.com/rtcode337/travel-log-data)（rtcode337）の観光地の表から、名前と位置だけを使って加工。もとは フリー百科事典『ウィキペディア（Wikipedia）』（CC BY-SA 4.0）と Wikidata（CC0）。`tools/make-spot.py` で `data/spot.json` を作る。
 - 政令指定都市の区: [Geolonia 住所データ](https://github.com/geolonia/japanese-addresses)（CC BY 4.0）を加工して `data/spot.json` に入れた。
 - 鉄道: [国土数値情報（鉄道データ）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html)（国土交通省、CC BY 4.0）2024年度版を加工。`tools/make-rail.py` で作る。
+- 空港と滑走路: [OurAirports](https://ourairports.com/data/)（パブリックドメイン）を加工。`tools/make-airport.py` で `data/airport.json` を作る。
 - 夜の色の地図（/tsuho/ の切り替え）: [国土地理院最適化ベクトルタイル](https://github.com/gsi-cyberjapan/optimal_bvmap)を、地理院のサーバーの PMTiles から直接読む。配色は [dwg7/bvmap](https://github.com/dwg7/bvmap) の bvmap-nightsky（記号は原本を改変）。国土地理院の公式な製品ではない。
 - 気象通報（/tsuho/）: [気象庁 漁業気象通報（放送原稿）](https://www.data.jma.go.jp/yoho/gyogyou/)、[アメダス](https://www.jma.go.jp/bosai/amedas/)、[気象庁防災情報XML](https://xml.kishou.go.jp/)の地上実況図を加工して作る。天気図の陸は Natural Earth（`tools/make-chart.py`）。
 - カメラ: [michiyuki](https://github.com/dwg7/michiyuki)（CC0）。地図: MapLibre GL JS（BSD-3-Clause）。

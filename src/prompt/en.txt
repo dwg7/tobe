@@ -20,6 +20,7 @@ If I want to see just one place, or go round one island, write around-PLACE inst
 Writing places
 - Write the places I name, not the city nearby. Use English letters, with - for spaces: Mt.-Fuji, Lake-Biwa, Cape-Muroto.
 - Cities, towns, and well-known mountains, capes, lakes, islands and peninsulas: the name only.
+- From airport to airport: write Airport in both names, as in from-New-Chitose-Airport/to-Narita-Airport. The flight takes off and lands along the runways. No position is needed, and no sights unless I name them.
 - Anything else (stations, castles, temples, shrines, bridges, waterfalls, hot springs, parks, buildings, neighborhoods) and any little-known place: put @latitude,longitude with 3 decimals right after the name. A rough position will do.
 - For a river or a road, list places along it in order.
 - If other towns share the name, add the prefecture: Fuchu-Hiroshima.

@@ -5,7 +5,7 @@ tobe で作業するAIのための決まりと手順。使い方、仕組み、�
 ## 始める前に
 
 - いまの状況と残る仕事は [docs/status.md](docs/status.md)。
-- 触る所の文書を読む。リンクの書式は [docs/ask.md](docs/ask.md)、鉄道は [docs/rail.md](docs/rail.md)、飛び方は [docs/acceptance.md](docs/acceptance.md)、気象通報は [docs/tsuho.md](docs/tsuho.md)。
+- 触る所の文書を読む。リンクの書式は [docs/ask.md](docs/ask.md)、鉄道は [docs/rail.md](docs/rail.md)、空港は [docs/airport.md](docs/airport.md)、飛び方は [docs/acceptance.md](docs/acceptance.md)、気象通報は [docs/tsuho.md](docs/tsuho.md)。
 - 大きな仕事は、目標と受入条件を docs/ に書いてから始める。
 
 ## 変えない決まり

@@ -362,3 +362,10 @@
 #from-Sapporo/Sendai/Mt.-Fuji/Kagoshima/to-Naha/fly
 #around-Iya-Valley@33.875,133.835/fly
 #around-Sakurajima/fly
+## 空港の書き方を足した説明で、Claude Opus が書いた6本。2026-12-26(空港のスレッドで書いたので、説明だけを渡した試しではない)
+#新千歳空港から/成田空港まで/飛べ
+#羽田空港から/富士山/伊丹空港まで/飛べ
+#那覇空港から/石垣空港まで/40秒で/飛べ
+#from-New-Chitose-Airport/to-Narita-Airport/fly
+#from-Haneda-Airport/to-Fukuoka-Airport/in-60-seconds/fly
+#from-Kansai-Airport/to-Naha-Airport/fly

@@ -1,11 +1,12 @@
 // 旅: リンクから、飛ぶ計画と、海を塗る面をそろえる。リンクに頼みがなければ、最初の一本にする。データはここで取る。
 import { read } from './ask.js';
 import { gazetteer } from './place.js';
-import { planOf, explain, fixes, title, leftOut } from './plan.js';
+import { planOf, explain, fixes, title, leftOut, aloft } from './plan.js';
 import { short } from './fit.js';
 import { railway } from './rail.js';
 import also from './also.js';
 import { atlas } from './atlas.js';
+import { airfields } from './airport.js';
 import called from './called.js';
 import coast from './coast.json';
 import { first } from './flight.js';
@@ -32,19 +33,20 @@ export async function journey({ search, hash }, lang, named) {
   if (!ask) { const plan = first(coast.line); named(title(plan, lang)); return { plan, sea: coast.sea, left: '' }; }
   const fail = (wrong) => { const all = explain(wrong, lang); return { stop: { why: all.map((e) => e.why).slice(0, 2).join('\n'), how: all.map((e) => e.how).slice(0, 2).join('\n'), fixes: fixes(wrong, lang, ask) } }; };
   for (const why of ['cut', 'garbled']) if (ask.wrong.some((w) => w.why === why)) return fail([{ why }]);
-  const place = await load('place.json'), book = atlas(gazetteer(place, also), called), rings = {}, shoreOf = (n) => (rings[n] ??= load(`shore/${n}.json`));
+  const [place, fields] = await Promise.all([load('place.json'), ask.along === 'straight' ? load('airport.json').then(airfields) : null]), air = fields?.ends(ask), book = atlas(gazetteer(place, also), called), rings = {}, shoreOf = (n) => (rings[n] ??= load(`shore/${n}.json`));
   let net = null; const railOf = () => (net ??= load('rail.json').then(railway));
   // 地名の表で足りないときだけ、名所の表と、駅の表を取る。
-  if (book.lacks(ask)) book.spots(await load('spot.json'), place.pref);
-  if (!RAILS.has(ask.along) && book.lacks(ask, true)) book.stations((await railOf()).stations);
-  const timed = (seconds) => planOf({ ...ask, seconds }, book, shoreOf, railOf);
-  let made = await planOf(ask, book, shoreOf, railOf); if (made.wrong) return fail(made.wrong);
+  const rest = { ...ask, from: air?.from ? null : ask.from, to: air?.to ? null : ask.to }; // 空港は、もう決まっている
+  if (book.lacks(rest)) book.spots(await load('spot.json'), place.pref);
+  if (!RAILS.has(ask.along) && book.lacks(rest, true)) book.stations((await railOf()).stations);
+  const timed = (seconds) => planOf({ ...ask, seconds }, book, shoreOf, railOf, air);
+  let made = await planOf(ask, book, shoreOf, railOf, air); if (made.wrong) return fail(made.wrong);
   let need = await short(made.plan, async (seconds) => (await timed(seconds)).plan);
   if (need <= 180 && need && !ask.seconds) { made = await timed(need); need = null; } // 秒数が任されていれば、足りる長さにする
   named(title(made.plan, lang));
   if (need) {
-    const bare = need > 180 && ask.see.length ? (await planOf({ ...ask, see: [] }, book, shoreOf, railOf)).plan : null; // 寄り道が遠すぎるだけなら、そう言う
+    const bare = need > 180 && ask.see.length ? (await planOf({ ...ask, see: [] }, book, shoreOf, railOf, air)).plan : null; // 寄り道が遠すぎるだけなら、そう言う
     return fail([{ why: 'fast', what: made.plan.seconds, need, bare: !!bare && !(await short(bare, async () => null)) }]);
   }
-  return { plan: made.plan, sea: await seaAround(made.plan.line), left: leftOut(made.skipped, lang) };
+  return { plan: made.plan, sea: await seaAround(made.plan.line), left: [leftOut(made.skipped, lang), made.plan.sights.some((s) => s.runway) && aloft(lang)].filter(Boolean).join('\n') };
 }

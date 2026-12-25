@@ -23,7 +23,7 @@ export function pace(lows, seconds, { rho, ease = 1.5 }) {
   const parts = [];
   lows.forEach((l, i) => {
     if (i) { const p = lows[i - 1], g = leap(p.h, l.h, Math.max(0.1, l.u0 - p.u1), rho); parts.push({ cost: g.cost, at: (f) => { const q = g.at(f * g.cost); return { u: p.u1 + q.u, h: q.h }; } }); }
-    if (l.stay) parts.push({ low: i, time: l.stay, at: (f) => ({ u: l.u0 + (l.u1 - l.u0) * f, h: l.h }) });
+    if (l.stay) parts.push({ low: i, time: l.stay, at: l.leg ? (f) => { const q = l.leg.at(f); return { u: l.u0 + q.u, h: q.h }; } : (f) => ({ u: l.u0 + (l.u1 - l.u0) * f, h: l.h }) }); // leg: 高さの変わる区間(glide.js)
   });
   const stays = lows.reduce((a, l) => a + (l.stay ?? 0), 0), cost = parts.reduce((a, p) => a + (p.cost ?? 0), 0);
   const flow = cost / (seconds - ease - stays);              // 出だしと終わりは、ease 秒かけて動き出し、止まる

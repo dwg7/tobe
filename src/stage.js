@@ -154,7 +154,7 @@ async function start() {
   const room = made.eyes.map((e, i) => made.alt[i] - (ground(...e) ?? Infinity)), low = Math.min(...room);
   Object.assign(log, { seconds: tour.duration, clearance: Math.round(low), unknown: made.eyes.filter((e) => ground(...e) === null).length });
   Object.assign(window.tobe, { tour, made, ground });
-  if (low < 300 || log.unknown || Math.abs(tour.duration - whole) > 0.05) return stop(say.unsafe, say.review);
+  if (room.some((r, i) => r < (made.floor?.[i] ?? 300)) || log.unknown || Math.abs(tour.duration - whole) > 0.05) return stop(say.unsafe, say.review);
 
   const camera = (t) => view(tour.sample(t).camera, viewport.height), landing = after && camera(flight.seconds), { width: W, height: H } = viewport, viewAt = (t) => (!away(t) ? camera(t) : t > flight.seconds ? after.view(t - flight.seconds, landing, W, H) : before.view(t, camera(before.seconds), W, H));
   $('dials').append(compass(map)); // 見るだけ

@@ -1,10 +1,10 @@
-import { direct } from '../src/direct.js';
+import { direct } from '../src/direct.js'; import { airfields } from '../src/airport.js';
 import { compile } from '../src/compile.js'; import { lens } from '../src/lens.js'; import { onScreen, SCREENS } from '../tools/judge.mjs';
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { read, write, tongue } from '../src/ask.js'; import { atlas } from '../src/atlas.js'; import called from '../src/called.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain, fixes } from '../src/plan.js'; import also from '../src/also.js'; import { railway } from '../src/rail.js'; import { short } from '../src/fit.js';
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
-const net = railway(load('rail.json')), railOf = async () => net;
-const book = atlas(gazetteer(load('place.json'), also), called), plan = async (q) => planOf(read(q), book, (n) => load(`shore/${n}.json`), railOf);
+const air = airfields(load('airport.json')), net = railway(load('rail.json')), railOf = async () => net;
+const book = atlas(gazetteer(load('place.json'), also), called), plan = async (q) => planOf(read(q), book, (n) => load(`shore/${n}.json`), railOf, read(q).along === 'straight' ? air.ends(read(q)) : undefined);
 book.spots(load('spot.json'), load('place.json').pref); book.stations(net.stations);
 const why = async (q) => { const r = await plan(q); assert.ok(r.wrong, q); for (const l of ['ja', 'en']) for (const e of explain(r.wrong, l)) assert.ok(e.why && e.how); return r.wrong.map((w) => w.why).join(); };
 const ONE = '#from-Nemuro/Cape-Shiretoko/around-Abashiri/Cape-Soya/to-Wakkanai/along-the-coast/in-40-seconds/low/fly', JA = '#根室から/知床岬/網走を回って/宗谷岬/稚内まで/海岸線を/40秒で/低く/飛べ';
@@ -40,7 +40,7 @@ test('見どころがなければ、道のそばから選ぶ', async () => { con
 test('同じ名前の見どころは、道に近いほう', async () => { const { plan: p } = await plan('#from-Matsumoto/Mt.-Yari/Tateyama/to-Toyama/fly'); assert.deepEqual(p.sights.slice(1, 3).map((s) => s.name.ja), ['槍ヶ岳', '立山']); });
 test('速すぎる頼みには、飛べる秒数を答える', async () => { const q = '#from-Aomori/to-Shimonoseki/along-the-coast/in-20-seconds/fly', { plan: p } = await plan(q), need = await short(p, async (seconds) => (await planOf({ ...read(q), seconds }, book, (n) => load(`shore/${n}.json`))).plan); assert.ok(need > 20 && need <= 120, need); });
 test('生成AIが書いたリンクは、ぜんぶ飛べる', async () => {
-  const links = readFileSync(new URL('written/claude.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^#[^# ]/.test(l)); assert.equal(links.length, 349);
+  const links = readFileSync(new URL('written/claude.txt', import.meta.url), 'utf8').split('\n').filter((l) => /^#[^# ]/.test(l)); assert.equal(links.length, 355);
   for (const q of links) { const r = await plan(q); assert.ok(r.plan, q); assert.equal(await short(r.plan, () => null), null, q); }
 });
 test('直し方は、一押しで飛べるリンクにもする', async () => {
