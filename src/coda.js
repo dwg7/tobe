@@ -3,7 +3,7 @@ import { frameOf } from './tsuho/chart.js';
 import { load } from './journey.js';
 const RISE = 4.5, HOLD = 3.5, WIDE = 7;                     // 引く秒、見せる秒、道の周りに空ける度数の下限
 const ease = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); }, mix = (a, b, f) => a + (b - a) * f;
-const cover = (t) => ease((t - RISE * 0.64) / (RISE * 0.24)); // 写真が、地球儀の絵に変わる濃さ
+const cover = (t) => ease((t - RISE * 0.32) / (RISE * 0.2)); // 写真が、地球儀の絵に変わる濃さ。引ききる前に替えて、写真の継ぎ目を見せない
 const shape = (type, coordinates) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type, coordinates } } });
 /** 層と、その濃さを決める属性。はじめは見えない。 */
 const LAYERS = [
