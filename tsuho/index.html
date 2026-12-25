@@ -149,13 +149,15 @@ body:not([data-state=stopped]) .stop,body[data-state=stopped] h1{display:none}
 #voice svg{width:22px;height:22px;flex:none;fill:currentColor}#voice .y,#voice .n{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}#voice[aria-pressed=false] .y,#voice[aria-pressed=true] .n{display:none}#voice[aria-pressed=true]{background:#fff;color:#0d2f52}
 #skin{position:fixed;right:max(14px,env(safe-area-inset-right));top:calc(max(14px,env(safe-area-inset-top)) + 166px);width:48px;height:48px;padding:0;border:0;border-radius:50%;background:#06192e8c;color:#fff;font:600 13px/1 inherit;font-family:inherit;cursor:pointer}#skin:disabled{opacity:.5}#skin:focus-visible{outline:3px solid #fff}[data-state=loading] #skin,[data-state=stopped] #skin{display:none}
 .night #haze{filter:brightness(.22)}.credit-night,.night .credit-day{display:none}.night .credit-night{display:inline}
+.night #news{background:linear-gradient(#0d161c00,#0d161cc0 42%,#0d161ce6)}
 </style>
 <body data-state="loading">
 <div id="map"></div>
 <div id="haze"></div>
 <canvas id="air"></canvas><canvas id="chart"></canvas>
 <div id="veil" role="status"><h1 id="ask">気象通報ツアー</h1><p id="made">気象庁ホームページの観測（アメダス）と天気図から、
-このページが組み立てています。放送の原稿ではありません。
+このページが組み立てています。
+放送の原稿ではありません。
 気象庁やNHKの公式ページではありません。</p><p class="stop" id="why"></p><p class="stop" id="how"></p><p class="stop" id="fix"></p></div>
 <p id="left"></p><a id="make" href="ask/"></a>
 <div id="head">気象通報ツアー<small id="when"></small></div><div id="dials"></div><button id="skin" aria-label="夜の色の地図に切り替える" hidden>地図</button>
