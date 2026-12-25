@@ -9,18 +9,20 @@ const CELLS = 8;
 const around = (d, n) => {
   const cell = n / CELLS, sum = new Float32Array(CELLS * CELLS), at = (x, y) => sum[Math.min(CELLS - 1, Math.max(0, y)) * CELLS + Math.min(CELLS - 1, Math.max(0, x))];
   for (let i = 0, k = 0; i < d.length; i += 4, k++) sum[Math.floor(Math.floor(k / n) / cell) * CELLS + Math.floor((k % n) / cell)] += Math.min(d[i], d[i + 1], d[i + 2]) / (cell * cell);
-  return (x, y) => { const u = x / cell - 0.5, v = y / cell - 0.5, a = Math.floor(u), b = Math.floor(v); return mix(mix(at(a, b), at(a + 1, b), u - a), mix(at(a, b + 1), at(a + 1, b + 1), u - a), v - b); };
+  const near = (x, y) => { const u = x / cell - 0.5, v = y / cell - 0.5, a = Math.floor(u), b = Math.floor(v); return mix(mix(at(a, b), at(a + 1, b), u - a), mix(at(a, b + 1), at(a + 1, b + 1), u - a), v - b); };
+  return Object.assign(near, { mean: sum.reduce((a, b) => a + b) / sum.length });
 };
 /** 海の濃さ(0から1)。衛星画像の海は、森より青い。 */
 const sea = (r, g, b) => part(b - g, 4, 14) * (1 - part(r, 50, 80));
 /** city: まわりを見て、屋根と雪を見分けるか(北海道と気象通報では使わない)。tone: 足す色。{ n, add: n×n の点ごとの [赤, 緑, 青] }。海と雪には足さない。 */
 const paint = (d, sat, n, tone, city) => {
   const near = sat && city && around(d, n), more = [0, 0, 0];
+  const white = near ? 175 + 40 * part(near.mean, 110, 145) : 0; // 雪とみなす、まわりの白さ。タイル全体が明るい所(大阪など)は街なので、ほぼ真っ白な広い面だけを雪とみなす
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i], g = d[i + 1], b = d[i + 2];
     if (sat) {
       const k = i / 4, about = city ? near(k % n, Math.floor(k / n)) : 255;
-      const low = Math.min(r, g, b), snow = low > 205 ? part(low, 205, 240) * part(about, 175, 210) : 0, town = part(low, 75, 130), field = 1 - town, l = 0.3 * r + 0.6 * g + 0.1 * b, flat = 62 + 0.46 * l;
+      const low = Math.min(r, g, b), snow = low > 205 ? part(low, 205, 240) * part(about, white, white + 30) : 0, town = part(low, 75, 130), field = 1 - town, l = 0.3 * r + 0.6 * g + 0.1 * b, flat = 62 + 0.46 * l;
       d[i] = mix(field * (0.75 * r + 0.34 * g + 8) + town * (flat + 0.5 * (r - l) + 5), r, snow);
       d[i + 1] = mix(field * (0.93 * g + 10) + town * (flat + 0.5 * (g - l)), g, snow);
       d[i + 2] = mix(field * (0.66 * b + 10) + town * (flat + 0.5 * (b - l) - 4), b, snow);
