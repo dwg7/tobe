@@ -81,6 +81,6 @@ test('冒頭と結び: 放送の言い方と順で始め、終わる。組み立
   for (let t = 0.1; t < 12.3; t += 0.1) assert.ok(back(t, 12.3) < back(t - 0.1, 12.3)); assert.equal(back(12.3, 12.3), 0);
 });
 test('夜の地図: スタイルを変えずに、名前とタイルの取り先だけを替える', () => {
-  const d = dress({ glyphs: 'g', sprite: 's', sources: { bvmap: { type: 'vector', url: 'u', encoding: 'mlt' } }, layers: [{ id: 'background', type: 'background' }, { id: 'a', type: 'line', source: 'bvmap', 'source-layer': 'Cntr', paint: { 'line-width': 1 } }] });
-  assert.deepEqual(d.layers, [{ id: 'night background', type: 'background' }, { id: 'night a', type: 'line', source: 'night', 'source-layer': 'Cntr', paint: { 'line-width': 1 } }]); assert.equal(d.source.encoding, 'mlt'); assert.match(d.source.tiles[0], /^tobe:\/\/night\//);
+  const d = dress({ glyphs: 'g', sprite: 's', sources: { bvmap: { type: 'vector', url: 'u' } }, layers: [{ id: 'background', type: 'background' }, { id: 'a', type: 'line', source: 'bvmap', 'source-layer': 'Cntr', paint: { 'line-width': 1 } }] });
+  assert.deepEqual(d.layers, [{ id: 'night background', type: 'background' }, { id: 'night a', type: 'line', source: 'night', 'source-layer': 'Cntr', paint: { 'line-width': 1 } }]); assert.match(d.source.tiles[0], /^tobe:\/\/night\//);
 });

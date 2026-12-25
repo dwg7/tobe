@@ -38,7 +38,7 @@ const log = { frames: [], marks: {} }; window.tobe = { log };
 const mark = (k) => { log.marks[k] = Math.round(now() - opened); };
 
 const store = larder({
-  photo: { url: books.photo.url }, wide: { url: books.wide.url }, north: { url: books.north.url }, night: { url: night.url },
+  photo: { url: books.photo.url }, wide: { url: books.wide.url }, north: { url: books.north.url }, night: { get: night.get },
   dem: { url: (z, x, y) => `https://stars.optgeo.org/mapterhorn-japan-bridge/${z}/${x}/${y}`, none: 'rgb(128,0,0)' },
 }, { cache: options.has('fresh') ? 'reload' : 'default' }); // ?fresh: 端末に残ったタイルを使わずに測る
 // 写真は現像してから渡す。

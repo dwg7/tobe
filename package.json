@@ -11,6 +11,7 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "maplibre-gl": "6.16.0"
+    "maplibre-gl": "6.16.0",
+    "pmtiles": "4.5.0"
   }
 }

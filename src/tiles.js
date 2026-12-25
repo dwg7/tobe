@@ -1,16 +1,17 @@
 // タイル: 使う順に先に取り、地図には手元から渡す。まだ来ていないものは、粗い絵が下に見える(地図も軌道も知らない)。
 const blank = (color) => { let p; return () => (p ??= new Promise((r) => { const c = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }); const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 1, 1); c.toBlob(async (b) => r(await b.arrayBuffer()), 'image/png'); })); };
 
-/** sources: { 名前: { url, none } }。none: 配信元に絵がない所(404)で代わりに使う色。なければ null を返す。 */
+/** sources: { 名前: { url, none } か { get } }。get: 自分で読む関数。絵がなければ null を返す。none: 配信元に絵がない所(404)で代わりに使う色。なければ null を返す。 */
 export function larder(sources, { lanes = 32, cache = 'default' } = {}) {
   const strays = [], have = new Map(), queue = [], count = { got: 0, bytes: 0, failed: 0, none: 0, late: 0, unplanned: 0 };
   const empty = Object.fromEntries(Object.entries(sources).filter(([, s]) => s.none).map(([k, s]) => [k, blank(s.none)]));
   let busy = 0;
   const fetchOne = async (item) => {
-    const s = sources[item.key.split('/')[0]], url = s.url(...item.key.split('/').slice(1));
+    const s = sources[item.key.split('/')[0]], at = item.key.split('/').slice(1);
     for (let tries = 0; ; tries++) {
       try {
-        const r = await fetch(url, { cache, signal: AbortSignal.timeout(12000) });
+        if (s.get) { const b = await s.get(...at, AbortSignal.timeout(12000)); b ? (count.got++, count.bytes += b.byteLength) : count.none++; return b; }
+        const r = await fetch(s.url(...at), { cache, signal: AbortSignal.timeout(12000) });
         if (r.status === 404 || r.status === 204) { count.none++; return s.none ? await empty[item.key.split('/')[0]]() : null; }
         if (!r.ok) throw new Error(String(r.status));
         const b = await r.arrayBuffer(); count.got++; count.bytes += b.byteLength; return b;
