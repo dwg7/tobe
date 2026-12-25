@@ -38,7 +38,7 @@ html[lang=en] .ja,html:not([lang=en]) .en,.credit-night,.night .credit-day{displ
 #skin{position:fixed;right:max(14px,env(safe-area-inset-right));top:calc(max(14px,env(safe-area-inset-top)) + 56px);width:48px;height:48px;padding:0;border:0;border-radius:50%;background:#06192e8c;color:#fff;font-family:inherit;font-size:13px;font-weight:600;line-height:1;cursor:pointer}#skin:disabled{opacity:.5}#skin:focus-visible{outline:3px solid #fff}
 [data-state=loading] #dials,[data-state=stopped] #dials,[data-state=loading] #skin,[data-state=stopped] #skin{display:none}
 .night #haze{filter:brightness(.22)}
-#sign{position:fixed;left:0;right:0;top:max(24px,env(safe-area-inset-top));text-align:center;font-size:22px;font-weight:600;letter-spacing:.12em;text-indent:.12em;text-shadow:0 0 4px #06192e,0 1px 10px #06192e;opacity:0;transition:opacity .8s;pointer-events:none}[data-state=ended] #sign{opacity:1}
+#sign{position:fixed;left:0;right:0;bottom:calc(176px + env(safe-area-inset-bottom));text-align:center;font-size:24px;font-weight:600;letter-spacing:.12em;text-indent:.12em;text-shadow:0 0 4px #06192e,0 1px 10px #06192e;opacity:0;transition:opacity .8s;pointer-events:none}[data-state=ended] #sign{opacity:1}
 </style>
 <body data-state="loading">
 <div id="map"></div>
