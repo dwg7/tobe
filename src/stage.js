@@ -13,6 +13,7 @@ import { pick, words } from './words.js';
 /** 舞台: 旅(trip)を一つ受け取り、検査し、待ち、飛ばす。
  * trip(location, 言語, 題を出す関数) の返り値は { plan, sea, left } か { stop }。ほかに、あれば使うもの:
  * flight 飛び方(なければ direct.js が決める)、sources と layers 写真の上に重ねる層、set(軌道) 軌道が決まったとき、show(時刻, 地図) 言葉と絵を自分で出す、
+ * path 飛び方を軌道にする部品(なければ compile.js)、
  * sheets(縮尺のずれ) 写真の重ね方、relief 標高のいちばん細かい縮尺、lod 遠くをどれだけ粗くするか(MapLibre の calculateTileZoom)、
  * only: 画面の言葉を一つに決めるとき、その言語。
  * after: { seconds, view(秒, 初めの視点, 幅, 高さ), cover(秒) } 飛び終えた後に続ける、地図の視点。cover は写真が隠れる濃さ。 */
@@ -130,7 +131,7 @@ async function start() {
   if (missing.length) return stop(say.ground, say.again);
 
   // 2. 軌道にして、飛ぶ前に検査する。
-  const made = compile(flight, plan.line, ground, { tilt }), viewport = { width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight, fov_deg: FOV };
+  const made = (trip.path ?? compile)(flight, plan.line, ground, { tilt }), viewport = { width: map.getCanvas().clientWidth, height: map.getCanvas().clientHeight, fov_deg: FOV };
   if (after) made.script.shots.push({ type: 'eye', easing: 'linear', duration_s: after.seconds, to: made.poses.at(-1) }); // 続きの間も、michiyuki の時計で動かす
   const tour = compileTour(made.script, { viewport, world: { ground } });
   mark('compiled');
@@ -140,7 +141,7 @@ async function start() {
   if (low < 300 || log.unknown || Math.abs(tour.duration - whole) > 0.05) return stop(say.unsafe, say.review);
 
   const camera = (t) => view(tour.sample(t).camera, viewport.height), landing = after && camera(flight.seconds), viewAt = (t) => (after && t > flight.seconds ? after.view(t - flight.seconds, landing, viewport.width, viewport.height) : camera(t));
-  trip.set?.(made, ground);
+  trip.set?.(made, ground, map);
 
   /** 高さに合わせて、写真を入れ替える。 */
   const height = (t) => made.heights[Math.min(made.heights.length - 1, Math.round(t / made.step))], laid = {};

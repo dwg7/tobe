@@ -1,16 +1,15 @@
 // 道: 各地の天気を、読み上げの順に訪ねる飛び方を決める(通信も画面も知らない)。目で決めた数字は、すべてここにある。
-import { plane, resample } from '../line.js';
-import { flow } from '../pace.js';
+// 地点では、その地点の風に乗って風下へ流れる。地点の間は、雲をくぐって一気に移る。
+import { plane, resample, soften } from '../line.js';
 import station from './station.json' with { type: 'json' };
 
-const HEIGHT = 2.4, STAY = 2.3, ALONG = 2.6, SHORT = 5.4;   // 地点での高さ km、秒、その間に進む km、何 km 手前で見るか
-const OUT = 9, LAST = 11;                                   // 始まりは、最初の地点の何 km 手前か。終わりは、最後の地点(富士山)の何 km 手前で止まるか
-const TAIL = 0.5;                                           // 地点を離れた後も、少しの間は目を残す秒数
-const RHO = 1.5, FLOW = 1.75;                               // 間でどれだけ高く上がるか、移動の流れの速さ
-const SAIL = 1.35;                                         // 風に乗るときの、移動の流れの速さ。向きも変わるので、ゆっくり
-const IN = 18, PAST = 7, TIGHT = 26, WIDE = 70, BEFORE = 4.5; // 風に乗る道: 地点の何 km 手前から何 km 先まで、風下へまっすぐか。間の曲がりの大きさの下限と上限 km。低い間を、何 km 手前で終えるか
-const STEP = 2;                                             // 道の点の間 km
-const gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+const HEIGHT = 2.4, STAY = 6, BEFORE = 3;                   // 風に乗る高さ km、秒、地点の何 km 手前で次へ移るか
+const QUICK = 0.7, SLOW = 1.1, FAR = 1000;                  // 移る秒数。近ければ QUICK、FAR km 離れるごとに1秒延ばし、SLOW まで
+const LIFT = 0.18, TOP = 60, NOD = 10;                      // 移る間に上がる高さ(距離に対する割合と上限 km)、下を向く角度
+const LAST = { far: 14, stay: 5, speed: 0.35 };             // 終わりの富士山: 何 km 手前か、秒、速さ
+const PITCH = 72, DT = 0.05, LEAP = 1.2;                    // LEAP: 移る間も、地面からこれだけは離れる km
+const gap = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]), clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const smooth = (x) => { const c = clamp(x, 0, 1); return c * c * c * (c * (6 * c - 15) + 10); }, turnOf = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 
 /** 点をなめらかに結ぶ曲線(centripetal Catmull-Rom)。折れ返しでも、輪にならない。 */
 export function curve(p, n = 24) {
@@ -29,30 +28,48 @@ export const visits = (rows) => rows.filter((r) => station[r.name] && !station[r
 
 /** 風に乗るときの速さ km/秒。実際の風速ではなく、風力の違いが体で分かるように強めてある。 */
 export const ride = (force) => 0.55 + 0.42 * force;
-/** 風に乗って通り抜ける道。各地点を、風下へまっすぐ抜け、間は高い所を大きく曲がってつなぐ。風のない地点は、行く先へ。 */
-function drift(at, list, n = 40) {
-  const go = at.map((p, i) => { const w = list[i].wind; if (w) { const a = ((w.from + 180) * Math.PI) / 180; return [Math.sin(a), Math.cos(a)]; } const [a, b] = [at[Math.max(0, i - 1)], at[Math.min(at.length - 1, i + 1)]], L = gap(a, b); return a.map((v, k) => (b[k] - v) / L); });
-  const on = (p, d, s) => p.map((v, k) => v + d[k] * s), last = at.length - 1, out = [on(at[0], go[0], -(STAY + 0.6) * ride(list[0].wind?.force ?? 0) - BEFORE), on(at[0], go[0], PAST)];
-  for (let i = 1; i <= last; i++) {
-    const a = out.at(-1), goal = i === last, dir = goal ? at[i].map((v, k) => (v - a[k]) / gap(at[i], a)) : go[i], b = on(at[i], dir, goal ? -LAST : -IN), c = Math.min(WIDE, Math.max(TIGHT, 0.42 * gap(a, b))), p = [a, on(a, go[i - 1], c), on(b, dir, -c), b];
-    for (let k = 1; k <= n; k++) { const t = k / n, u = 1 - t; out.push([0, 1].map((x) => u ** 3 * p[0][x] + 3 * u * u * t * p[1][x] + 3 * u * t * t * p[2][x] + t ** 3 * p[3][x])); }
-    if (!goal) out.push(on(at[i], dir, PAST));
-  }
-  return { out, face: go.map((d) => (Math.atan2(...d) * 180) / Math.PI) };
+
+/** visits の返り値から、飛び方を作る。calm: 動きを減らす設定なら true(どこでも静かに流れる)。 */
+export function course(list, { calm = false } = {}) {
+  const map = plane(35), at = list.map((r) => map.in(r.at)), end = at.length - 1; let time = 0;
+  const parts = at.map((p, i) => {
+    const w = list[i].wind, [a, b] = i === end ? [at[i - 1], p] : [at[Math.max(0, i - 1)], at[i + 1]], L = gap(a, b), r = ((w?.from + 180) * Math.PI) / 180; // 風のない地点は、行く先へ向く
+    const go = i < end && w ? [Math.sin(r), Math.cos(r)] : a.map((v, k) => (b[k] - v) / L), speed = i === end ? LAST.speed : calm ? ride(0) : ride(w?.force ?? 0), stay = i === end ? LAST.stay : STAY, back = i === end ? LAST.far : BEFORE + speed * stay;
+    return { p: p.map((v, k) => v - go[k] * back), v: go.map((v) => v * speed), stay, face: (Math.atan2(...go) * 180) / Math.PI };
+  });
+  const on = (s, t) => s.p.map((v, k) => v + s.v[k] * t);
+  parts.forEach((s, i) => { if (i) { const b = parts[i - 1]; s.hop = Math.round(Math.min(SLOW, QUICK + gap(on(b, b.stay), s.p) / FAR) / DT) * DT; s.face = b.face + turnOf(s.face - b.face); time += s.hop; } s.from = time; time += s.stay; s.to = time; });
+  const seconds = Math.round(time); parts[end].stay += seconds - time; parts[end].to = seconds;
+  const line = parts.flatMap((s) => [s.p, on(s, s.stay)]);
+  return { seconds, line: resample(line, 2).map(map.out), exaggeration: 1, parts, sights: list.map((r) => ({ name: { ja: r.name }, at: r.at, height: HEIGHT })) };
 }
 
-/** visits の返り値から、compile.js が読む飛び方を作る。wind: 風に乗って通り抜けるなら true。false なら、地点を見ながら静かに寄る(動きを減らす設定のとき)。 */
-export function course(list, { wind = true } = {}) {
-  const map = plane(35), at = list.map((r) => map.in(r.at)), back = (p, q, d) => { const L = gap(p, q); return p.map((v, i) => v + ((q[i] - v) * d) / L); };
-  const sail = wind && drift(at, list), way = resample(wind ? sail.out : curve([back(at[0], at[1], -OUT), ...at.slice(0, -1), back(at.at(-1), at.at(-2), LAST)]), STEP), line = way.map(map.out);
-  const sights = list.map((r, i) => {
-    const s = { name: { ja: r.name }, at: r.at, height: HEIGHT, stay: i ? STAY : STAY + 0.6, ...(wind ? { face: sail.face[i] } : {}) }; if (i === list.length - 1) return { ...s, look: r.at, swing: [2.4, TAIL], along: ALONG };
-    if (!wind) return { ...s, look: r.at, swing: [2.4, TAIL], along: i ? ALONG : 2 * ALONG, ...(i ? { short: SHORT } : {}) };
-    const along = s.stay * (r.wind ? ride(r.wind.force) : ride(0)); return { ...s, along: i ? along : 2 * along, short: along / 2 + BEFORE }; // 町を行く手に見て近づき、過ぎてから上がる
-  });
-  // 秒数は、流れの速さがいつも同じになるように決める。
-  let u = 0, k = 0; const where = at.map((p, i) => { if (!i) return 0; for (let j = k; j < way.length; j++) if (gap(way[j], p) < gap(way[k], p) || j === k) k = j; return k * STEP; });
-  const stops = where.map((w) => ({ u: w, h: HEIGHT, stay: STAY })), probe = 1000, still = 1.5 + stops.reduce((a, s) => a + s.stay, 0);
-  const seconds = Math.round(still + 0.6 + (flow(stops, probe, RHO) * (probe - still)) / (wind ? SAIL : FLOW));
-  return { seconds, line, exaggeration: 1, pitch: 72, rho: RHO, lean: 0, land: null, sights };
+/** 飛び方を軌道にする。返り値の形は compile.js と同じで、hops: [{ from, to, turn }] に、移る時と、向きの変わる角度を足す。 */
+export function sail(flight, _, ground, { tilt = 0 } = {}) {
+  const map = plane(35), { parts } = flight, n = Math.round(flight.seconds / DT), at = []; let i = 0;
+  for (let j = 0; j <= n; j++) {
+    const t = j * DT; while (i < parts.length - 1 && t >= parts[i + 1].from - 1e-9) i++;
+    const a = parts[i], b = parts[i + 1], on = (s, x) => s.p.map((v, k) => v + s.v[k] * x);
+    if (t <= a.to + 1e-9) at.push({ i, q: on(a, t - a.from), bearing: a.face, lift: 0, s: null });
+    else { const s = (t - a.to) / b.hop, f = smooth(s), p = on(a, t - a.from), q = on(b, t - b.from), up = Math.sin(Math.PI * s) ** 2; at.push({ i, s, f, q: p.map((v, k) => v + (q[k] - v) * f), bearing: a.face + (b.face - a.face) * smooth((s - 0.25) / 0.5), lift: up * Math.min(TOP, LIFT * gap(p, q)), nod: NOD * up }); }
+  }
+  const under = at.map(({ q }) => ground(...map.out(q)) ?? 0), alt = new Array(at.length);
+  // 地点では、前後1.5秒でいちばん高い所をならして、その上を行く。
+  parts.forEach((_, k) => { const own = at.flatMap((a, j) => (a.i === k && a.s === null ? [j] : [])), top = soften(own.map((j) => [Math.max(...under.slice(Math.max(own[0], j - 30), Math.min(own.at(-1), j + 30) + 1))]), 0.6 / DT); own.forEach((j, x) => { alt[j] = top[x][0] + HEIGHT * 1000; }); });
+  const rim = (j, d) => { while (alt[j] === undefined) j += d; return alt[j]; };
+  for (let j = 0; j < at.length; j++) if (at[j].s !== null) at[j].rim = [rim(j, -1), rim(j, 1)];
+  at.forEach((a, j) => { if (a.s !== null) alt[j] = Math.max(a.rim[0] + (a.rim[1] - a.rim[0]) * a.f + a.lift * 1000, under[j] + LEAP * 1000); });
+  const goal = flight.sights.at(-1).at, peak = ground(...goal) ?? 0, last = map.in(goal);
+  const poses = at.map((a, j) => { const [lng, lat] = map.out(a.q), pitch = a.i === parts.length - 1 && a.s === null ? clamp((Math.atan2(gap(a.q, last) * 1000, alt[j] - peak) * 180) / Math.PI, 62, 79) : PITCH - (a.nod ?? 0); return { lng, lat, alt: alt[j], bearing: a.bearing, pitch: clamp(pitch - tilt, 0, 84) }; });
+  const look = soften(poses.map((p) => [p.pitch]), 0.25 / DT); poses.forEach((p, j) => { p.pitch = look[j][0]; });
+  return {
+    script: { shots: [{ type: 'poses', step_s: flight.seconds / n, eyes: poses.map((p) => [p.lng, p.lat, p.alt, p.bearing, p.pitch]) }] }, poses, alt, heights: alt.map((h, j) => Math.max(0.3, (h - under[j]) / 1000)), eyes: at.map((a) => map.out(a.q)), step: DT,
+    cues: parts.map((s, k) => ({ name: flight.sights[k].name, from: s.from, to: s.to })), hops: parts.slice(1).map((s, k) => ({ from: parts[k].to, to: s.from, turn: Math.abs(s.face - parts[k].face) })),
+  };
+}
+
+/** 移る間にかける雲の濃さ(0から1)。向きが大きく変わるほど濃くして、回る景色を見せない。calm なら、いつもすっかり隠して、場面を切り替える。 */
+export function cloudy(hops, t, calm = false) {
+  const h = hops.find((x) => t > x.from - 0.1 && t < x.to + 0.25); if (!h) return 0;
+  return (calm ? 1 : 0.5 + 0.5 * Math.min(1, h.turn / 60)) * smooth((t - h.from + 0.1) / 0.3) * smooth((h.to + 0.25 - t) / 0.45);
 }

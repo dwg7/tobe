@@ -111,7 +111,7 @@ flowchart TD
 | app.js | リンクの旅を、舞台に渡す | |
 | **気象通報（src/tsuho/）** | | |
 | bulletin.js | 気象庁の放送原稿を取り、各地の天気、船舶、漁業気象に分ける | 地図、時刻、画面 |
-| course.js | 各地を、読み上げの順に訪ねる飛び方を決める | 通信、画面 |
+| course.js | 各地を、読み上げの順に訪ねる飛び方を決め、軌道にする | 通信、画面 |
 | symbol.js | 日本式の天気記号を描く | 原稿、地図 |
 | chart.js | 天気図を、いつ、どこへ描くかを決めて描く | 通信、原稿の形 |
 | speech.js | 原稿の一行を、放送のように読む言葉に直す | 声、画面、時刻 |
@@ -161,6 +161,6 @@ tobe のために書いたコードと文書は [CC0 1.0](LICENSE)。許しを�
 
 - 上の「出典」にあるデータと、それを加工して入れてあるもの: `data/`、`src/coast.json`、`src/tsuho/station.json`、試験用の気象通報の原稿（`test/`）。鉄道の `data/rail.json` は CC BY 4.0 で、出典の記載が要る。名所の `data/spot.json` は CC BY-SA 4.0 で、出典を書き、加工したものも同じ条件で配る。
 - 飛ぶときに読み込む写真と標高のタイル、気象通報。
-- 外部の部品: MapLibre GL JS（BSD-3-Clause）。`vendor/` の michiyuki は、もとから CC0。
+- 外部の部品: MapLibre GL JS（BSD-3-Clause）。`vendor/` の michiyuki と、気象通報の計器 maplibre-gl-tile-tachometer-control は、もとから CC0。
 
 *The code and documents written for tobe are [CC0 1.0](LICENSE). Bundled and streamed data (place names, coastlines, railways, imagery, elevation, weather bulletins) and third-party software keep their own terms; see the sources listed above.*

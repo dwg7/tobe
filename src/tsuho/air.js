@@ -15,6 +15,9 @@ export function eye({ lng, lat, alt, bearing, pitch }, origin, fov, w, h) {
   return (q) => { const d = [q[0] - c[0], q[1] - c[1], q[2] - c[2]], z = dot(d, to); return z < 0.25 ? null : [w / 2 + (f * dot(d, side)) / z, h / 2 - (f * dot(d, up)) / z, z, f]; };
 }
 
+/** 風と雲を置く範囲の中心: 目の前 AHEAD km。[風下へ, 横へ] km。範囲は目について行くが、筋は空間に止まったまま流れる。 */
+const AHEAD = 4.5, ahead = ([x0, y0], x, y) => [x0 * x + y0 * y + AHEAD, x0 * -y + y0 * x], near = (v, c, n) => c + mod(v - c + n / 2, n) - n / 2;
+
 let puff; /** やわらかい雲の切れ端。一度だけ描いて使い回す。 */
 const cloud = () => { if (puff) return puff; puff = Object.assign(document.createElement('canvas'), { width: 256, height: 128 }); const g = puff.getContext('2d'); for (let i = 0; i < 26; i++) { const x = 60 + 136 * rnd(i, 1), y = 46 + 36 * rnd(i, 2), r = 18 + 26 * rnd(i, 3), s = g.createRadialGradient(x, y, 0, x, y, r); s.addColorStop(0, '#ffffff30'); s.addColorStop(1, '#ffffff00'); g.fillStyle = s; g.fillRect(0, 0, 256, 128); } return puff; };
 
@@ -30,19 +33,19 @@ function light(g, w, h, look, k) {
   if (look.sun) { const r = Math.hypot(w, h) * 0.95, s = g.createRadialGradient(w * 0.86, h * 0.02, 0, w * 0.86, h * 0.02, r), v = look.sun * k; s.addColorStop(0, `rgba(255,246,214,${0.85 * v})`); s.addColorStop(0.12, `rgba(255,236,186,${0.42 * v})`); s.addColorStop(0.45, `rgba(255,226,160,${0.17 * v})`); s.addColorStop(1, 'rgba(255,220,150,0)'); g.fillStyle = s; g.fillRect(0, 0, w, h); }
 }
 
-function clouds(g, w, h, see, k, amount, wind, ground, air) {
-  const [x, y] = leeward(wind?.from ?? 270), v = 0.12 + 0.08 * (wind?.force ?? 0), n = Math.round(4 + 12 * amount), span = 14;
+function clouds(g, w, h, see, k, amount, wind, ground, air, eyeAt) {
+  const [x, y] = leeward(wind?.from ?? 270), [ca, cc] = ahead(eyeAt, x, y), v = 0.12 + 0.08 * (wind?.force ?? 0), n = Math.round(4 + 12 * amount), span = 14;
   for (let i = 0; i < n; i++) {
-    const a = mod(rnd(i, 4) * span + v * air, span) - span / 2, c = (rnd(i, 5) - 0.5) * span, q = see([x * a - y * c, y * a + x * c, ground + 1.15 + 0.5 * rnd(i, 6)]); if (!q || q[2] < 1.6) continue;
-    const wide = (q[3] * (1.6 + 1.6 * rnd(i, 7))) / q[2], near = Math.min(1, (q[2] - 1.6) / 1.5) * Math.min(1, Math.max(0, (0.66 * h - q[1]) / (0.14 * h))); g.globalAlpha = k * near * (0.45 + 0.4 * amount) * Math.sin((Math.PI * (a + span / 2)) / span); g.drawImage(cloud(), q[0] - wide / 2, q[1] - wide / 4, wide, wide / 2);
+    const a = near(rnd(i, 4) * span + v * air, ca, span), c = near(rnd(i, 5) * span, cc, span), q = see([x * a - y * c, y * a + x * c, ground + 1.15 + 0.5 * rnd(i, 6)]); if (!q || q[2] < 1.6) continue;
+    const wide = (q[3] * (1.6 + 1.6 * rnd(i, 7))) / q[2], soft = Math.min(1, (q[2] - 1.6) / 1.5) * Math.min(1, Math.max(0, (0.66 * h - q[1]) / (0.14 * h))); g.globalAlpha = k * soft * (0.45 + 0.4 * amount) * Math.sin((Math.PI * (a - ca + span / 2)) / span); g.drawImage(cloud(), q[0] - wide / 2, q[1] - wide / 4, wide, wide / 2);
   }
   g.globalAlpha = 1; // 下の言葉には、雲をかけない
 }
 
-function streaks(g, see, wind, k, force, ground, air) {
-  const [x, y] = leeward(wind.from), n = Math.round(14 + 9 * force), v = 1.25 * ride(force), long = 0.35 + 0.16 * force; g.lineCap = 'round';
+function streaks(g, see, wind, k, force, ground, air, eyeAt) {
+  const [x, y] = leeward(wind.from), [ca, cc] = ahead(eyeAt, x, y), n = Math.round(14 + 9 * force), v = 1.25 * ride(force), long = 0.35 + 0.16 * force; g.lineCap = 'round';
   for (let i = 0; i < n; i++) {
-    const a = mod(rnd(i, 8) * BOX + v * (0.8 + 0.4 * rnd(i, 9)) * air, BOX) - BOX / 2, c = (rnd(i, 10) - 0.5) * BOX, z = ground + 0.12 + 0.75 * rnd(i, 11) ** 1.5, soft = Math.sin((Math.PI * (a + BOX / 2)) / BOX);
+    const a = near(rnd(i, 8) * BOX + v * (0.8 + 0.4 * rnd(i, 9)) * air, ca, BOX), c = near(rnd(i, 10) * BOX, cc, BOX), z = ground + 0.12 + 0.75 * rnd(i, 11) ** 1.5, soft = Math.sin((Math.PI * (a - ca + BOX / 2)) / BOX);
     let last = null; for (let j = 0; j <= 5; j++) {
       const s = a - long * (1 - j / 5), bend = c + 0.02 * Math.sin(s * 2.1 + i), q = see([x * s - y * bend, y * s + x * bend, z]);
       if (q && last) { g.strokeStyle = `rgba(255,255,255,${(k * soft * FAINT * (j / 5) ** 1.3).toFixed(3)})`; g.lineWidth = Math.min(3.2, Math.max(0.9, 7 / q[2])) * (0.5 + j / 10); g.beginPath(); g.moveTo(last[0], last[1]); g.lineTo(q[0], q[1]); g.stroke(); } last = q;
@@ -65,9 +68,16 @@ function warmth(g, w, h, temp, k) { const cold = Math.min(1, Math.max(0, (3 - te
  * k: { wind, force, sky, temp } それぞれの現れ具合(0から1)。air: 流れた秒。still: 動きを減らす設定なら true。
  */
 export function breathe(g, w, h, { row, at, ground, pose, fov, k, air, still }) {
-  const see = eye(pose, at, fov, w, h), base = ground / 1000, look = lookOf(row.sky), wave = /^にわか/.test(row.sky ?? '') ? 0.72 + 0.28 * Math.sin(air * 0.8) : 1, sky = k.sky * wave;
-  if (look && sky) { light(g, w, h, look, sky); if (look.cloud) clouds(g, w, h, see, sky, look.cloud, row.wind, base, air); if (look.fog) fog(g, w, h, sky, air); }
-  if (row.wind && k.wind) streaks(g, see, row.wind, k.wind, mix(0.6, row.wind.force, k.force), base, air);
+  const see = eye(pose, at, fov, w, h), eyeAt = [(pose.lng - at[0]) * 111.32 * Math.cos((at[1] * Math.PI) / 180), (pose.lat - at[1]) * 111.13], base = ground / 1000, look = lookOf(row.sky), wave = /^にわか/.test(row.sky ?? '') ? 0.72 + 0.28 * Math.sin(air * 0.8) : 1, sky = k.sky * wave;
+  if (look && sky) { light(g, w, h, look, sky); if (look.cloud) clouds(g, w, h, see, sky, look.cloud, row.wind, base, air, eyeAt); if (look.fog) fog(g, w, h, sky, air); }
+  if (row.wind && k.wind) streaks(g, see, row.wind, k.wind, mix(0.6, row.wind.force, k.force), base, air, eyeAt);
   if (look && sky && !still && (look.rain || look.snow)) { const b = (pose.bearing * Math.PI) / 180, [x, y] = row.wind ? leeward(row.wind.from) : [0, 0]; falling(g, w, h, look, sky, (x * Math.cos(b) - y * Math.sin(b)) * Math.min(1.6, 0.25 + 0.22 * (row.wind?.force ?? 0)), air); }
   if (row.temp !== null && k.temp) warmth(g, w, h, row.temp, k.temp);
+}
+
+/** 地点の間を移るときにくぐる雲。k: 濃さ。rush: 進む向きへ流れる筋を足すなら true。まぶしくならないように、白ではなく灰色にする。 */
+export function plunge(g, w, h, k, air, rush) {
+  g.globalAlpha = k; g.fillStyle = '#93a9bb'; g.fillRect(0, 0, w, h); const c = [w / 2, h * 0.3], far = Math.hypot(w, h);
+  if (rush) for (let i = 0; i < 26; i++) { const a = TAU * rnd(i, 21), s = mod(rnd(i, 22) + air * 1.4, 1), r = far * (0.08 + 0.9 * s * s), l = far * (0.03 + 0.16 * s); g.globalAlpha = k * 0.3 * Math.sin(Math.PI * s); g.strokeStyle = '#dfe8ee'; g.lineWidth = 1 + 5 * s; g.lineCap = 'round'; g.beginPath(); g.moveTo(c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)); g.lineTo(c[0] + (r + l) * Math.cos(a), c[1] + (r + l) * Math.sin(a)); g.stroke(); }
+  g.globalAlpha = 1;
 }

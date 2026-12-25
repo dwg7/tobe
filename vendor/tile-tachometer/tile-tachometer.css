@@ -1,0 +1,98 @@
+/* Tile tachometer: same box as NavigationControl (29px group), two themes.
+   Theme is chosen by data-theme="light|dark|auto" on the control;
+   "auto" follows prefers-color-scheme. Colors are variables so a host
+   page can also restyle by overriding them. */
+
+.tile-tachometer {
+  --tt-bg: #fff;
+  --tt-arc: #ccc;
+  --tt-tick: #888;
+  --tt-red: #e0483e;
+  --tt-needle: #222;
+  --tt-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
+  width: 29px;
+  height: 29px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tt-bg);
+  box-shadow: var(--tt-shadow);
+  border-radius: 4px;
+}
+
+.tile-tachometer[data-theme="dark"] {
+  --tt-bg: #1c1e22;
+  --tt-arc: #4a4f57;
+  --tt-tick: #9aa1ab;
+  --tt-red: #ff6b5e;
+  --tt-needle: #f2f3f5;
+  --tt-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14);
+}
+
+@media (prefers-color-scheme: dark) {
+  .tile-tachometer[data-theme="auto"] {
+    --tt-bg: #1c1e22;
+    --tt-arc: #4a4f57;
+    --tt-tick: #9aa1ab;
+    --tt-red: #ff6b5e;
+    --tt-needle: #f2f3f5;
+    --tt-shadow: 0 0 0 2px rgba(255, 255, 255, 0.14);
+  }
+}
+
+.tile-tachometer svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.tile-tachometer .tt-arc {
+  fill: none;
+  stroke: var(--tt-arc);
+  stroke-width: 5;
+}
+
+.tile-tachometer .tt-arc-red {
+  fill: none;
+  stroke: var(--tt-red);
+  stroke-width: 5;
+}
+
+.tile-tachometer .tt-tick {
+  stroke: var(--tt-tick);
+  stroke-width: 2;
+}
+
+.tile-tachometer .tt-tick-red {
+  stroke: var(--tt-red);
+}
+
+.tile-tachometer .tt-needle {
+  transform-origin: 50px 52px;
+  transition: transform 300ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.tile-tachometer .tt-needle line {
+  stroke: var(--tt-needle);
+  stroke-width: 3.5;
+  stroke-linecap: round;
+}
+
+.tile-tachometer .tt-needle-red line {
+  stroke: var(--tt-red);
+}
+
+.tile-tachometer .tt-hub {
+  fill: var(--tt-needle);
+}
+
+.tile-tachometer .tt-warn {
+  fill: var(--tt-red);
+  font-size: 11px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tile-tachometer .tt-needle {
+    transition: none;
+  }
+}

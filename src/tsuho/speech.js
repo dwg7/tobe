@@ -6,14 +6,17 @@ const WIND = { 北: '北', 南: '南', 東: '東', 西: '西', 北東: 'ほく�
 const plain = (s) => s.normalize('NFKC').replace(/hPa/g, 'ヘクトパスカル').replace(/ー(?=\d)/g, 'マイナス');
 const kindOf = (w) => (WIND[w] ? 'wind' : /^風力/.test(w) ? 'force' : /^(風弱く|風向)/.test(w) ? 'calm' : /ｈＰａ|^気圧/.test(w) ? 'hPa' : /度$|^気温/.test(w) ? 'temp' : 'sky');
 
+/** 画面の言葉。向きには「の風」を付け、気圧は四桁、気温は ℃ で書く(持ち主の指示)。声は、放送と同じく原稿の下二桁で読む。 */
+const written = (w) => { const k = kindOf(w), n = w.normalize('NFKC'); if (k === 'wind') return `${w}の風`; const p = /^(\d+)hPa$/.exec(n); if (p) return `${p[1].length > 2 ? p[1] : (+p[1] < 50 ? 1000 : 900) + +p[1]}hPa`; const d = /^(気温)?(ー?)(\d+)度$/.exec(n); return d ? `${d[1] ? '気温 ' : ''}${d[2] ? '−' : ''}${d[3]}℃` : w; };
+
 /** 読むのにかかる、およその長さ(秒)。漢字は長く、かなは短く、句読点は間になる。 */
 export const lasting = (s) => 0.35 + [...s].reduce((a, c) => a + (/[、。]/.test(c) ? 0.32 : /\d/.test(c) ? 0.3 : /[一-龠]/.test(c) ? 0.24 : /[ゃゅょっー]/.test(c) ? 0.07 : 0.125), 0);
 
-/** 一地点の読み。返り値は { text: 声に渡す文, need: 秒, words: [{ text: 画面の言葉, kind, at: 読み始める割合 }] }。最初の割合は、地名の分だけ後ろになる。 */
+/** 一地点の読み。返り値は { text: 声に渡す文, need: 秒, words: [{ text: 画面の言葉, kind, at: 読み始める割合 }] }。初めの言葉は「石垣島では」。 */
 export function reading(row) {
   const say = (w) => (kindOf(w) === 'wind' ? `${WIND[w]}の風` : plain(w)), name = `${station[row.name]?.yomi ?? row.name}では、`, list = row.text.split(' '), parts = list.map((w, i) => say(w) + (i < list.length - 1 ? '、' : '。'));
-  const long = [name, ...parts].map((s) => lasting(s) - 0.35), all = long.reduce((a, b) => a + b, 0); let sum = long[0];
-  return { text: name + parts.join(''), need: all + 0.35, words: list.map((text, i) => { const at = sum / all; sum += long[i + 1]; return { text, kind: kindOf(text), at }; }) };
+  const long = [name, ...parts].map((s) => lasting(s) - 0.35), all = long.reduce((a, b) => a + b, 0); let sum = 0;
+  return { text: name + parts.join(''), need: all + 0.35, words: [`${row.name}では`, ...list].map((w, i) => { const at = sum / all; sum += long[i]; return i ? { text: written(w), kind: kindOf(w), at } : { text: w, kind: 'name', at }; }) };
 }
 /** 漁業気象の文の読み。 */
 export const sentence = (s) => { const text = plain(s); return { text, need: lasting(text) }; };
