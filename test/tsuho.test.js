@@ -2,7 +2,7 @@
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { parse } from '../src/tsuho/bulletin.js'; import { visits, course, sail, cloudy, ride } from '../src/tsuho/course.js'; import { timing, swirl, seasIn } from '../src/tsuho/chart.js'; import { reading, degrees } from '../src/tsuho/speech.js'; import { choose } from '../src/tsuho/voice.js'; import { eye, leeward } from '../src/tsuho/air.js'; import { drawable } from '../src/tsuho/symbol.js';
 import { opening, hourOf } from '../src/tsuho/opening.js'; import { back, DIVE } from '../src/tsuho/chart.js';
-import { dress } from '../src/skin.js'; import { rowOf, rowsOf, chartOf } from '../src/tsuho/now.js';
+import { gather } from '../src/ranges.js'; import { dress } from '../src/skin.js'; import { rowOf, rowsOf, chartOf } from '../src/tsuho/now.js';
 import station from '../src/tsuho/station.json' with { type: 'json' };
 const open = (f) => readFileSync(new URL(`tsuho/${f}`, import.meta.url), 'utf8'), text = open('1223.txt'), made = parse(text), bare = (s) => s.replace(/\s/g, '');
 const list = visits(made.rows), flight = course(list), m = sail(flight, flight.line, () => 0), chart = timing(made.news);
@@ -83,4 +83,8 @@ test('冒頭と結び: 放送の言い方と順で始め、終わる。組み立
 test('夜の地図: スタイルを変えずに、名前とタイルの取り先だけを替える', () => {
   const d = dress({ glyphs: 'g', sprite: 's', sources: { bvmap: { type: 'vector', url: 'u' } }, layers: [{ id: 'background', type: 'background' }, { id: 'a', type: 'line', source: 'bvmap', 'source-layer': 'Cntr', paint: { 'line-width': 1 } }] });
   assert.deepEqual(d.layers, [{ id: 'night background', type: 'background' }, { id: 'night a', type: 'line', source: 'night', 'source-layer': 'Cntr', paint: { 'line-width': 1 } }]); assert.match(d.source.tiles[0], /^tobe:\/\/night\//);
+});
+test('まとめ読み: 近い頼みは一度に、遠い頼みは別に、もれなく読む', () => {
+  const asks = [[900e6, 100], [0, 1000], [1000, 500], [2500, 10], [500, 100]].map(([offset, length]) => ({ offset, length })), g = gather(asks);
+  assert.deepEqual(g.map((x) => [x.offset, x.length, x.parts.length]), [[0, 2510, 4], [900e6, 100, 1]]); const many = gather(Array.from({ length: 100 }, (_, i) => ({ offset: i * 5e4, length: 5e4 }))); assert.ok(many.every((x) => x.length <= 1.5e6)); assert.equal(many.flatMap((x) => x.parts).length, 100);
 });

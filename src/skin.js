@@ -1,10 +1,11 @@
 // 地図の切り替え: 空中写真の代わりに、夜空の配色の地図(bvmap-nightsky)を敷く(旅も時刻も知らない)。
 // 見た目は公開されているスタイルをそのまま使い、押されるまで取りに行かない。タイルは、国土地理院のサーバーにある一つの大きなファイル(PMTiles)から、要る所だけを読み、写真と同じ手元の棚を通す。
-import { FetchSource, PMTiles } from 'pmtiles';
+import { PMTiles } from 'pmtiles';
+import { Ranges } from './ranges.js';
 const STYLE = 'https://stars.optgeo.org/style/bvmap-nightsky', SEA = 'rgb(30,40,43)';
-const FILE = 'https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles'; let book = null;
+const FILE = 'https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles'; file = new Ranges(FILE); let book = null;
 /** get: 一枚を読む。絵のない所は null。ファイルの目次は、初めて読むときに取り、使い回す。 */
-export const night = { id: 'night', kind: 'night', minzoom: 4, maxzoom: 16, tileSize: 512, get: async (z, x, y, signal) => (await (book ??= new PMTiles(new FetchSource(FILE))).getZxy(+z, +x, +y, signal))?.data ?? null };
+export const night = { id: 'night', kind: 'night', minzoom: 4, maxzoom: 16, tileSize: 512, count: file.count, get: async (z, x, y) => (await (book ??= new PMTiles(file)).getZxy(+z, +x, +y))?.data ?? null };
 const SKY = { 'sky-color': '#0b1620', 'horizon-color': '#33444a', 'fog-color': '#22303a', 'sky-horizon-blend': 0.75, 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.5 };
 
 /** スタイルを、地図に足せる形にする。層の名前には印を付ける。 */

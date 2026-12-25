@@ -45,7 +45,7 @@ const store = larder({
 const rooms = [0, 1].map(() => new Worker(new URL(`develop.js${new URL(import.meta.url).search}`, document.baseURI))), jobs = new Map(); let turn = 0;
 for (const w of rooms) w.onmessage = ({ data }) => { const j = jobs.get(data.id); jobs.delete(data.id); data.error ? j.ng(new Error(data.error)) : j.ok(data.out); };
 const develop = (book, z, parts) => new Promise((ok, ng) => { const id = ++turn; jobs.set(id, { ok, ng }); rooms[id % 2].postMessage({ id, satellite: book.satellite(z), size: book.size, parts }); });
-window.tobe.store = store;
+window.tobe.store = store; window.tobe.night = night.count;
 maplibregl.addProtocol('tobe', async ({ url }) => {
   const key = url.slice(7), [kind, z, x, y] = key.split('/');
   if (kind === 'dem' || kind === 'night') return { data: (await store.serve(key))?.slice(0) ?? new ArrayBuffer(0) };

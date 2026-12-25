@@ -10,7 +10,7 @@ export function larder(sources, { lanes = 32, cache = 'default' } = {}) {
     const s = sources[item.key.split('/')[0]], at = item.key.split('/').slice(1);
     for (let tries = 0; ; tries++) {
       try {
-        if (s.get) { const b = await s.get(...at, AbortSignal.timeout(12000)); b ? (count.got++, count.bytes += b.byteLength) : count.none++; return b; }
+        if (s.get) { const b = await s.get(...at); b ? (count.got++, count.bytes += b.byteLength) : count.none++; return b; }
         const r = await fetch(s.url(...at), { cache, signal: AbortSignal.timeout(12000) });
         if (r.status === 404 || r.status === 204) { count.none++; return s.none ? await empty[item.key.split('/')[0]]() : null; }
         if (!r.ok) throw new Error(String(r.status));
