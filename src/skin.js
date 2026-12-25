@@ -3,7 +3,7 @@
 import { PMTiles } from 'pmtiles';
 import { Ranges } from './ranges.js';
 const STYLE = 'https://stars.optgeo.org/style/bvmap-nightsky', SEA = 'rgb(30,40,43)';
-const FILE = 'https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles'; file = new Ranges(FILE); let book = null;
+const FILE = 'https://cyberjapandata.gsi.go.jp/xyz/optimal_bvmap-v1/optimal_bvmap-v1.pmtiles'; const file = new Ranges(FILE); let book = null;
 /** get: 一枚を読む。絵のない所は null。ファイルの目次は、初めて読むときに取り、使い回す。 */
 export const night = { id: 'night', kind: 'night', minzoom: 4, maxzoom: 16, tileSize: 512, count: file.count, get: async (z, x, y) => (await (book ??= new PMTiles(file)).getZxy(+z, +x, +y))?.data ?? null };
 const SKY = { 'sky-color': '#0b1620', 'horizon-color': '#33444a', 'fog-color': '#22303a', 'sky-horizon-blend': 0.75, 'horizon-fog-blend': 0.4, 'fog-ground-blend': 0.5 };
