@@ -9,18 +9,19 @@ import { atlas } from './atlas.js';
 import called from './called.js';
 import coast from './coast.json';
 import { first } from './flight.js';
+import cells from './sea.json' with { type: 'json' };
 
 const RAILS = new Set(['jr', 'train', 'shinkansen']);
 const CELL = 3, REACH = 1.6;                                // 海の面の一区画(度)。道からこの度数より近い区画は、細かい面を使う
 const query = new URL(import.meta.url).search;
 export const load = async (f) => { for (let i = 0; ; i++) { try { const r = await fetch(`data/${f}${query}`); if (!r.ok) throw new Error(`${f} ${r.status}`); return await r.json(); } catch (e) { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, 400 * 2 ** i)); } } };
 
-/** 海を塗る面6段。道の近くは細かく、遠くは粗く。 */
-export async function seaAround(line) {
+/** 海を塗る面6段。道の近くは細かく、遠くは粗く。reach: 近いとみなす度数。 */
+export async function seaAround(line, reach = REACH) {
   const near = new Set(), key = (v) => Math.floor(v / CELL) * CELL;
-  for (const [x, y] of line) for (const dx of [-REACH, 0, REACH]) for (const dy of [-REACH, 0, REACH]) near.add(`${key(x + dx)}_${key(y + dy)}`);
-  const far = await load('sea/far.json'), index = Object.keys(far).filter((k) => near.has(k)), fine = new Map();
-  await Promise.all(index.map(async (k) => { try { const r = await fetch(`data/sea/${k}.json${query}`); if (r.ok) fine.set(k, await r.json()); } catch { /* 粗い面のまま */ } })); // 島のない区画には、細かい面がない
+  for (const [x, y] of line) for (const dx of [-reach, 0, reach]) for (const dy of [-reach, 0, reach]) near.add(`${key(x + dx)}_${key(y + dy)}`);
+  const far = await load('sea/far.json'), index = cells.filter((k) => near.has(k) && far[k]), fine = new Map();
+  await Promise.all(index.map(async (k) => { try { const r = await fetch(`data/sea/${k}.json${query}`); if (r.ok) fine.set(k, await r.json()); } catch { /* 粗い面のまま */ } })); // 島のない区画には細かい面がないので、頼まない(cells は、ある区画の表)
   return [0, 1, 2, 3, 4, 5].map((i) => Object.keys(far).flatMap((k) => (fine.get(k) ?? far[k])[i]));
 }
 

@@ -1,5 +1,5 @@
 // test/tsuho/1223.txt は、2026-12-23 正午の原稿(船舶の報告と海域の段落を一部省いた)。fronts.txt は 12-20 の漁業気象からの抜粋。amedas.json は 12-25 正午の観測、chart.xml は同じ日の9時の実況天気図(等圧線を3本に減らし、線の点を間引いた)。出典: 気象庁。
-import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
+import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync, readdirSync } from 'node:fs';
 import { parse } from '../src/tsuho/bulletin.js'; import { visits, course, sail, cloudy, ride } from '../src/tsuho/course.js'; import { timing, swirl, seasIn } from '../src/tsuho/chart.js'; import { reading, degrees } from '../src/tsuho/speech.js'; import { choose } from '../src/tsuho/voice.js'; import { eye, leeward } from '../src/tsuho/air.js'; import { drawable } from '../src/tsuho/symbol.js';
 import { opening, hourOf } from '../src/tsuho/opening.js'; import { back, DIVE } from '../src/tsuho/chart.js';
 import { gather } from '../src/ranges.js'; import { dress } from '../src/skin.js'; import { rowOf, rowsOf, chartOf } from '../src/tsuho/now.js';
@@ -88,3 +88,4 @@ test('まとめ読み: 近い頼みは一度に、遠い頼みは別に、もれ
   const asks = [[900e6, 100], [0, 1000], [1000, 500], [2500, 10], [500, 100]].map(([offset, length]) => ({ offset, length })), g = gather(asks);
   assert.deepEqual(g.map((x) => [x.offset, x.length, x.parts.length]), [[0, 2510, 4], [900e6, 100, 1]]); const many = gather(Array.from({ length: 100 }, (_, i) => ({ offset: i * 5e4, length: 5e4 }))); assert.ok(many.every((x) => x.length <= 1.5e6)); assert.equal(many.flatMap((x) => x.parts).length, 100);
 });
+test('海の細かい面の表は、置いてあるファイルと同じ', () => { const cells = JSON.parse(readFileSync(new URL('../src/sea.json', import.meta.url))); assert.deepEqual(cells, readdirSync(new URL('../data/sea/', import.meta.url)).filter((f) => f !== 'far.json').map((f) => f.replace('.json', '')).sort()); });

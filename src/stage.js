@@ -78,12 +78,16 @@ const style = {
 
 /** 旅が決めた写真の細かさ(lod)を、地図の部品の形にする。 */
 const coarser = (map) => (zoom, flat, up, center) => trip.lod(zoom, flat, up, center, map.getCenterElevation() / (40075017 * Math.cos((map.getCenter().lat * Math.PI) / 180)));
-/** 軌道のどこで、どのタイルが要るか。地図の部品に、その時の視点で聞く。 */
-function needs(map, tour, height, viewAt, only) {
-  const first = new Map(), d = tour.duration, from = viewAt(0);
-  for (let t = 0; t <= d; t += d > 90 ? 0.2 : 0.1) {
+/** 軌道のどこで、どのタイルが要るか。地図の部品に、その時の視点で聞く。景色がほとんど動いていない時は飛ばす。
+ * only: 調べる層。since: ここから先だけ。rest: 画面が固まらないように、ときどき譲る関数(なければ一息に調べる)。 */
+async function needs(map, tour, height, viewAt, { only, since = 0, rest } = {}) {
+  const first = new Map(), d = tour.duration, from = viewAt(since); let seen_ = null, began = performance.now();
+  for (let t = since; t <= d; t += 0.1) {
     if (hidden(t)) continue;
-    map.jumpTo(viewAt(t));
+    const v = viewAt(t), [x, y] = [v.center.lng ?? v.center[0], v.center.lat ?? v.center[1]], s = seen_; if (s && t - s.t < 1 && (Math.hypot((x - s.x) * Math.cos((y * Math.PI) / 180), y - s.y) * 2 ** v.zoom) / 360 < 0.12 && Math.abs(v.zoom - s.zoom) < 0.1 && Math.abs(v.bearing - s.bearing) < 2 && Math.abs(v.pitch - s.pitch) < 2) continue;
+    seen_ = { t, x, y, zoom: v.zoom, bearing: v.bearing, pitch: v.pitch };
+    if (rest && performance.now() - began > 40) { await rest(); began = performance.now(); }
+    map.jumpTo(v);
     for (const sheet of only ?? [{ id: 'dem' }, ...prints]) {
       const { id, kind = id, from: low = 0 } = sheet, s = style.sources[id] ?? sheet; if (map.getZoom() < low - 0.05 || !seen(sheet, height(t))) continue;
       for (const { canonical: c } of map.coveringTiles({ tileSize: id === 'dem' ? 2 * s.tileSize : s.tileSize, minzoom: s.minzoom, maxzoom: s.maxzoom, roundZoom: s.type === 'raster', terrain: map.terrain, ...(trip.lod && s.type !== 'raster-dem' ? { calculateTileZoom: coarser(map) } : {}) }))
@@ -155,10 +159,10 @@ async function start() {
   const lay = (t) => { for (const p of prints) { const o = hidden(t) || cloth?.on ? 0 : Math.round(seen(p, height(t)) * 50) / 50; if (laid[p.id] === o) continue; if (!!laid[p.id] !== !!o || !(p.id in laid)) map.setLayoutProperty(p.id, 'visibility', o ? 'visible' : 'none'); if (o) map.setPaintProperty(p.id, 'raster-opacity', o); laid[p.id] = o; } };
 
   // 写真と夜の地図の切り替え。使わない方のタイルは、取るのをやめる。
-  const cloth = trip.skins ? skin(map, { seas: seas.map((_, i) => `sea${i}`), day: { sky: style.sky, sea: SEA }, coarser: trip.lod && coarser(map) }) : null; let day = [], dark = null;
+  const cloth = trip.skins ? skin(map, { seas: seas.map((_, i) => `sea${i}`), day: { sky: style.sky, sea: SEA }, coarser: trip.lod && coarser(map) }) : null; let day = [];
   const change = async () => {
     const b = $('skin'), on = !cloth.on; b.disabled = true;
-    store.drop((k) => k.startsWith('night/') !== on && !k.startsWith('dem/')); store.plan((on ? dark : day).filter(({ due }) => due >= clock - 1));
+    store.drop((k) => k.startsWith('night/') !== on && !k.startsWith('dem/')); store.plan(on ? await needs(map, tour, height, viewAt, { only: [night], since: clock }) : day.filter(({ due }) => due >= clock - 1)); // 夜の地図の分は、押されてから調べる
     await cloth.turn(on).then(() => { document.body.classList.toggle('night', on); b.textContent = on ? '写真' : '地図'; b.setAttribute('aria-label', on ? '空中写真に切り替える' : '夜の色の地図に切り替える'); lay(clock); }, (e) => { console.error(e); (log.errors ??= []).push(String(e)); });
     b.disabled = false;
   };
@@ -166,8 +170,9 @@ async function start() {
 
   // 3. 使う順にタイルを取り、最後まで間に合う見込みになったら飛ぶ。待つのは6秒まで。
   map.setCenterClampedToGround(false);
-  const list = needs(map, tour, height, viewAt); log.planned = list.length; log.kinds = list.reduce((o, { key }) => { const k = key.split('/').slice(0, 2).join(' '); o[k] = (o[k] ?? 0) + 1; return o; }, {}); mark('planned');
-  if (cloth) { day = list; dark = needs(map, tour, height, viewAt, [night]); $('skin').hidden = false; }
+  map.triggerRepaint = () => {}; // 調べる間に譲っても、途中の視点を描かせない
+  const list = await needs(map, tour, height, viewAt, { rest: () => new Promise((r) => setTimeout(r)) }); delete map.triggerRepaint; map.triggerRepaint(); log.planned = list.length; log.kinds = list.reduce((o, { key }) => { const k = key.split('/').slice(0, 2).join(' '); o[k] = (o[k] ?? 0) + 1; return o; }, {}); mark('planned');
+  if (cloth) { day = list; $('skin').hidden = false; }
   store.plan(list);
   lay(0); // 道が決まるまで、写真を取りに行かせない
   const began = now(), got0 = store.count.got;
