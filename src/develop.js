@@ -26,7 +26,8 @@ const paint = (d, sat, n, tone) => {
       d[i + 2] = mix(field * (0.66 * b + 10) + town * (flat + 0.5 * (b - l) - 4), b, snow);
       if (tone) {
         const m = tone.n - 1, u = ((k % n) / n) * m, v = (Math.floor(k / n) / n) * m, x = Math.floor(u), y = Math.floor(v), at = 3 * (y * tone.n + x), down = 3 * tone.n, keep = (1 - snow) * (1 - sea(r, g, b) * (1 - part(about, 30, 60)));
-        for (let c = 0; c < 3; c++) { more[c] = mix(mix(tone.add[at + c], tone.add[at + 3 + c], u - x), mix(tone.add[at + down + c], tone.add[at + down + 3 + c], u - x), v - y); d[i + c] += keep * more[c]; }
+        for (let c = 0; c < 3; c++) { more[c] = mix(mix(tone.add[at + c], tone.add[at + 3 + c], u - x), mix(tone.add[at + down + c], tone.add[at + down + 3 + c], u - x), v - y); d[i + c] += keep * more[c] * (more[c] < 0 ? part(d[i + c], 0, 120) : 1); } // 暗い所(川や影)は、暗くしすぎない
+        const shade = part(b - r, 15, 40) * part(about, 60, 90) * (1 - part(l, 60, 100)), grey = 0.3 * d[i] + 0.6 * d[i + 1] + 0.1 * d[i + 2]; for (let c = 0; c < 3; c++) d[i + c] = mix(d[i + c], grey, 0.8 * shade); // 街の中のビルの影は、青みを抜く
       }
     }
     else if (r + g + b < 24 || r + g + b > 759) d[i + 3] = 0;
