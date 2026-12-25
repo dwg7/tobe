@@ -11,8 +11,11 @@ const around = (d, n) => {
   for (let i = 0, k = 0; i < d.length; i += 4, k++) sum[Math.floor(Math.floor(k / n) / cell) * CELLS + Math.floor((k % n) / cell)] += Math.min(d[i], d[i + 1], d[i + 2]) / (cell * cell);
   return (x, y) => { const u = x / cell - 0.5, v = y / cell - 0.5, a = Math.floor(u), b = Math.floor(v); return mix(mix(at(a, b), at(a + 1, b), u - a), mix(at(a, b + 1), at(a + 1, b + 1), u - a), v - b); };
 };
-const paint = (d, sat, n) => {
-  const near = sat && around(d, n);
+/** 海の濃さ(0から1)。衛星画像の海は、森より青い。 */
+const sea = (r, g, b) => part(b - g, 4, 14) * (1 - part(r, 50, 80));
+/** tone: 足す色。{ n, add: n×n の点ごとの [赤, 緑, 青] }。海と雪には足さない。 */
+const paint = (d, sat, n, tone) => {
+  const near = sat && around(d, n), more = [0, 0, 0];
   for (let i = 0; i < d.length; i += 4) {
     const r = d[i], g = d[i + 1], b = d[i + 2];
     if (sat) {
@@ -20,15 +23,31 @@ const paint = (d, sat, n) => {
       d[i] = mix(field * (0.75 * r + 0.34 * g + 8) + town * (flat + 0.5 * (r - l) + 5), r, snow);
       d[i + 1] = mix(field * (0.93 * g + 10) + town * (flat + 0.5 * (g - l)), g, snow);
       d[i + 2] = mix(field * (0.66 * b + 10) + town * (flat + 0.5 * (b - l) - 4), b, snow);
+      if (tone) {
+        const m = tone.n - 1, u = ((k % n) / n) * m, v = (Math.floor(k / n) / n) * m, x = Math.floor(u), y = Math.floor(v), at = 3 * (y * tone.n + x), down = 3 * tone.n, keep = (1 - snow) * (1 - sea(r, g, b));
+        for (let c = 0; c < 3; c++) { more[c] = mix(mix(tone.add[at + c], tone.add[at + 3 + c], u - x), mix(tone.add[at + down + c], tone.add[at + down + 3 + c], u - x), v - y); d[i + c] += keep * more[c]; }
+      }
     }
     else if (r + g + b < 24 || r + g + b > 759) d[i + 3] = 0;
   }
 };
-self.onmessage = async ({ data: { id, satellite, size, parts } }) => {
+const pixels = async (bytes, size) => { const g = new OffscreenCanvas(size, size).getContext('2d', { willReadFrequently: true }), im = await createImageBitmap(new Blob([bytes])); g.drawImage(im, 0, 0, size, size); im.close(); return g.getImageData(0, 0, size, size).data; };
+/** 同じ場所の、現像した衛星画像と空中写真の、平均の色の差。陸が少なければ null。 */
+const compare = async ([low, high], [qx, qy]) => {
+  const raw = await pixels(low, 256), air = await pixels(high, 128), sat = raw.slice(), sum = [0, 0, 0]; let count = 0; paint(sat, true, 256);
+  for (let y = 0; y < 128; y += 2) for (let x = 0; x < 128; x += 2) {
+    const a = 4 * ((y + 128 * qy) * 256 + x + 128 * qx), b = 4 * (y * 128 + x), l = air[b] + air[b + 1] + air[b + 2];
+    if (l < 24 || l > 740 || Math.min(sat[a], sat[a + 1], sat[a + 2]) > 220 || sea(raw[a], raw[a + 1], raw[a + 2]) > 0.3) continue;
+    for (let c = 0; c < 3; c++) sum[c] += air[b + c] - sat[a + c]; count++;
+  }
+  return count > 600 ? sum.map((v) => Math.max(-70, Math.min(70, v / count))) : null;
+};
+self.onmessage = async ({ data: { id, satellite, size, parts, tone, pair, quarter } }) => {
   try {
+    if (pair) return self.postMessage({ id, out: await compare(pair, quarter) });
     const n = Math.sqrt(parts.length), c = new OffscreenCanvas(size, size), g = c.getContext('2d', { willReadFrequently: true });
     await Promise.all(parts.map(async (p, i) => { if (p) { const im = await createImageBitmap(new Blob([p])); g.drawImage(im, ((i % n) * size) / n, (Math.floor(i / n) * size) / n, size / n, size / n); im.close(); } }));
-    const im = g.getImageData(0, 0, size, size); paint(im.data, satellite, size); g.putImageData(im, 0, 0);
+    const im = g.getImageData(0, 0, size, size); paint(im.data, satellite, size, tone); g.putImageData(im, 0, 0);
     const out = c.transferToImageBitmap(); self.postMessage({ id, out }, [out]);
   } catch (e) { self.postMessage({ id, error: String(e) }); }
 };
