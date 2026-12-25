@@ -56,14 +56,14 @@ maplibregl.setWorkerUrl(new URL('maplibre-gl-worker.mjs', document.baseURI).href
 
 const sea = (i) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'MultiPolygon', coordinates: seas[i] } }, maxzoom: 12, tolerance: 0.6 });
 const { fov: FOV, shift: SHIFT, tilt } = lens(innerWidth, innerHeight);
-const near = Math.min(...flight.sights.map((s) => s.height ?? Infinity)) < 0.7; // 城や塔を回るほど低いか
+const lowest = Math.min(...flight.sights.map((s) => s.height ?? Infinity)), near = lowest < 0.8; // 着いた街や駅、回る城で、建物が読めるほど低いか
 const prints = trip.sheets?.(SHIFT) ?? sheets(plan.line, SHIFT, near);                            // 重ねる写真。下から順
 const style = {
   version: 8,
   sources: {
     ...(plan.track ? { track: { type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: plan.track } }, tolerance: 0.2 } } : {}),
     ...Object.fromEntries(prints.map(({ id, kind, minzoom, maxzoom, tileSize }) => [id, { type: 'raster', tiles: [`tobe://${kind}/{z}/{x}/{y}`], minzoom, maxzoom, tileSize }])),
-    dem: { type: 'raster-dem', tiles: ['tobe://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 5, maxzoom: trip.relief ?? (near ? 13 : 10) },
+    dem: { type: 'raster-dem', tiles: ['tobe://dem/{z}/{x}/{y}'], tileSize: 512, encoding: 'terrarium', minzoom: 5, maxzoom: trip.relief ?? (lowest < 0.6 ? 13 : near ? 11 : 10) },
     ...Object.fromEntries(seas.map((_, i) => [`sea${i}`, sea(i)])), ...trip.sources,
   },
   layers: [

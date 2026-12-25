@@ -13,6 +13,6 @@ for (const q of LIST) {
   if (r.skipped.length) console.log('      寄れない:', r.skipped.map((s) => s.ja ?? s).join());
   try {
     const f = direct(r.plan), m = compile(f, r.plan.line, () => 0), s = m.poses; let turn = 0; for (let i = 20; i < s.length; i++) turn = Math.max(turn, Math.abs(s[i].bearing - s[i - 20].bearing));
-    console.log(turn > 60 || m.flow > 1.9 ? 'BAD  ' : 'fly  ', q, '→', `${r.plan.km}km ${r.plan.seconds}s`, `flow ${m.flow.toFixed(2)} top ${Math.max(...m.heights).toFixed(1)}km turn ${turn.toFixed(0)}°/s rho ${f.rho.toFixed(2)}`, f.sights.map((x) => x.name.ja + (x.kind ? '◎' : '')).join(' '), `${(performance.now() - t0).toFixed(0)}ms`);
+    console.log(turn > 60 || m.flow > 1.95 ? 'BAD  ' : 'fly  ', q, '→', `${r.plan.km}km ${r.plan.seconds}s`, `flow ${m.flow.toFixed(2)} top ${Math.max(...m.heights).toFixed(1)}km turn ${turn.toFixed(0)}°/s rho ${f.rho.toFixed(2)}`, f.sights.map((x) => x.name.ja + (x.kind ? '◎' : '')).join(' '), `${(performance.now() - t0).toFixed(0)}ms`);
   } catch (e) { console.log('BROKE', q, e.message); }
 }

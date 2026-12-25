@@ -10,7 +10,7 @@ const PLAN = {
     { name: { ja: '網走', en: 'Abashiri' }, kind: 'town', at: [144.265, 44.02] },
     { name: { ja: 'サロマ湖', en: 'Lake Saroma' }, kind: 'lake', at: [143.85, 44.17] },
     { name: { ja: '宗谷岬', en: 'Cape Soya' }, kind: 'cape', at: [141.9365, 45.5225] },
-    { name: { ja: '稚内', en: 'Wakkanai' }, kind: 'town', at: [141.678, 45.418], look: [141.242, 45.179] }, // 最後は利尻山を望む
+    { name: { ja: '稚内', en: 'Wakkanai' }, kind: 'town', at: [141.678, 45.418] }, // 向こうに利尻山が見える向きから迫る
   ],
 };
 /** line: 根室から稚内までの、海岸の少し沖の線(coast.json)。 */

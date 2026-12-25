@@ -44,7 +44,7 @@ export async function planOf(ask, book, shoreOf, railOf) {
   skipped.push(...way.astray.map((p) => p.name));
   if (!way.sights.length) way.sights = scenic(way, book, from, to, seconds(way.km), coast);
   if (!coast && way.sights.some((s) => s.d > 12)) way = direct(from, to, way.sights); // 遠くの見どころを選んだら、そこを通る道に引き直す
-  const show = ({ name, at, kind }, a) => ({ name, at, kind: KEEP.has(kind) ? kind : 'town', act: a });
+  const show = ({ name, at, kind }, a) => ({ name, at, kind: KEEP.has(kind) ? kind : 'town', act: a, ...(KEEP.has(kind) || kind === 'town' ? {} : { small: true }) });
   return { plan: { seconds: seconds(way.km), style: ask.style, line: way.line, land: way.land, km: Math.round(way.km), sights: [show(from, act(from)), ...way.sights.map((s) => show(s, s.act)), show(to, act(to))] }, skipped };
 }
 
@@ -98,7 +98,7 @@ function byRail(ask, book, rails) {
   way.sights = [...way.sights, ...more].sort((a, b) => a.along - b.along);
   // 回らずに、線路の上を通る。離れた山や湖は、車窓のように、線路の上から見る。
   const show = ({ name, at, kind, d }, act) => ({ name, at, kind, act: act === 'auto' ? 'along' : act, ...(act === 'auto' && kind !== 'town' && d > 1 ? { look: at } : {}) });
-  return { plan: { seconds, style: ask.style, rail: by, track: r.line, line: way.line, land: null, km: Math.round(way.km), sights: [show(from, 'auto'), ...way.sights.map((s) => show(s, s.act)), show(to, 'auto')] }, skipped };
+  return { plan: { seconds, style: ask.style, rail: by, track: r.line, line: way.line, land: null, km: Math.round(way.km), sights: [show(from, 'auto'), ...way.sights.map((s) => show(s, s.act)), { ...show(to, 'auto'), small: true }] }, skipped };
 }
 /** 駅を、地名と同じ形にする。place: もとになった町(あれば)。英語の名前は、同じ名前の町から借りる。 */
 function dress(s, book, place) {

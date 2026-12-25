@@ -54,7 +54,7 @@ export function compile(flight, line, ground, { tilt = 0 } = {}) {
     let bearing = ahead, pitch = flight.pitch;
     stops.forEach((s, k) => {
       if (!s.look && !s.kind) return;
-      const l = map.in(s.look ?? s.at), [t0, t1] = spans[k], [lead, tail] = s.swing ?? [3, 2.6];
+      const l = map.in(s.look ?? s.at), [t0, t1] = spans[k], [lead, tail] = s.swing ?? [3.2, 2.6];
       const w = smooth((T[i] - t0 + lead) / lead) * (k === lows.length - 1 ? 1 : smooth((t1 + tail - T[i]) / (tail + EARLY)));
       if (!w) return;
       const d = [l[0] - q[0], l[1] - q[1]], far = Math.hypot(...d) * 1000;

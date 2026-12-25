@@ -9,14 +9,18 @@ import { circle } from './circle.js';
 const STYLE = { low: 1, normal: 1.8, high: 3.5 };           // 高さの倍率
 // 見どころの種類ごとの、高さ(km)、使う秒数、回り方。 rank が小さいものほど、時間が足りないときも残す。
 const KINDS = {
-  cape: { height: 1.7, stay: 4.5, turn: 'cape', rank: 1 }, peninsula: { height: 1.7, stay: 4.5, turn: 'cape', rank: 2 },
-  town: { height: 1.3, stay: 5.1, turn: 'town', rank: 1 }, mountain: { height: 2.2, stay: 4.5, round: 3.6, turn: 'town', rank: 1 }, island: { height: 1.9, stay: 4.5, turn: 'town', rank: 2 },
+  cape: { height: 1.7, stay: 4.8, turn: 'cape', rank: 1 }, peninsula: { height: 1.7, stay: 4.8, turn: 'cape', rank: 2 },
+  town: { height: 1.3, stay: 5.8, turn: 'town', rank: 1 }, mountain: { height: 2.2, stay: 4.5, round: 3.6, turn: 'town', rank: 1 }, island: { height: 1.9, stay: 4.5, turn: 'town', rank: 2 },
 };
 const ALONG = { height: 1.3, stay: 3, along: 5, rank: 1 };    // 鉄道の途中の町など、回らずに線の上のまま、低くゆっくり通る所。along は、その間に進む km
+const BEFORE = 3.2;                                         // その町の、何 km 手前で低くなるか。真上ではなく、前に見ながら近づく
 const ROUND = 2.8;                                          // 回る半径は、高さの何倍か
 const SHARE = 0.4, LEAST = 3;                               // 見どころに使う時間は、全体のこの割合まで。一つに3秒取れないなら、数を減らす
-const STATION = 3.5;                                        // 鉄道で着く駅の、どれだけ手前で止まるか km
-const FLOW = 1.35, RUSH = 1.65, TOP = 26, HIGH = 40;                                // 移動の流れの速さの目安と、これを超えたら見どころを減らす速さと、高さの上限 km
+// 到着: 目的地の、どれだけ手前(km)、どの高さ(km)で終わるか。終わりの stay 秒は、along km だけゆっくり迫る。大きな所は、全体が見える所から。
+const GOAL = { town: { d: 1.9, height: 0.72 }, village: { d: 1.9, height: 0.72 }, cape: { d: 2.4, height: 1 }, peninsula: { d: 4, height: 1.8 }, island: { d: 5, height: 1.8 }, mountain: { d: 8, height: 1.8 }, lake: { d: 5, height: 1.8 } };
+const SMALL = { d: 1.15, height: 0.45 };                     // 駅、城、塔など、一つの建物
+const SLOW = [5, 3.9], CREEP = 3.4, SEEN = 5;                       // 迫る秒数(忙しい道では短いほう)、その間に進む km(高さの何倍か)、何秒前から目的地を見るか
+const FLOW = 1.35, RUSH = 1.95, TOP = 30, HIGH = 40;                                // 移動の流れの速さの目安と、これを超えたら見どころを減らす速さと、高さの上限 km
 
 /** 出発が街の中なら、少し離れた所から始めて、街を見て飛び出す。海岸の道では沖から、それ以外では手前から。もう離れていれば undefined。 */
 function offing({ line, land, sights }) {
@@ -27,50 +31,48 @@ function offing({ line, land, sights }) {
   return map.out([0, 1].map((i) => at[i] + d * (off * (sea?.[i] ?? 0) - back * f[i])));
 }
 
-/** 到着が岬や山なら、手前で止まって、それを見て終わる。真上まで行くと、行く先の海や空しか映らない。街は、街の上で終わるので undefined。 */
-function short({ line, land, sights, rail }) {
-  if (rail && line.length > 1) { // 鉄道なら、線路の上のまま、駅の手前で止まる
-    const map = plane(line.at(-1)[1]), way = resample(line.map(map.in), 0.5), n = 2 * STATION; if (way.length < 6 * n) return undefined;
-    return { line: way.slice(0, -n - 1).map(map.out), end: map.out(way.at(-n - 1)) };
-  }
-  const s = sights.at(-1), d = { cape: 4, peninsula: 4, island: 5, mountain: 8 }[s.kind]; if (!d || s.look || line.length < 2) return undefined;
-  const map = plane(s.at[1]), at = map.in(s.at), way = resample(line.map(map.in), 0.5); if ((way.length - 1) / 2 < 3 * d) return undefined;
-  let i = way.length - 1; while (i > 0 && Math.hypot(way[i][0] - at[0], way[i][1] - at[1]) < d) i--;
-  const L = Math.hypot(way[i][0] - at[0], way[i][1] - at[1]), b = [(way[i][0] - at[0]) / L, (way[i][1] - at[1]) / L]; // 突端から見た、来た方
+/** 到着: 目的地の手前で止まって、それを見て終わる。真上まで行くと、目的地は画面の下へ外れてしまう。 */
+function arrive({ line, land, sights, rail }) {
+  const s = sights.at(-1), to = { ...(s.small ? SMALL : GOAL[s.kind] ?? GOAL.town) }; if (line.length < 2) return undefined;
+  const map = plane(s.at[1]), at = map.in(s.at), way = resample(line.map(map.in), 0.5), km = (way.length - 1) / 2; if (km < 3 * to.d) return undefined;
+  if (rail) { const n = Math.ceil(2 * to.d) + 1, p = way.at(-n), q = way.at(-n + 1), f = (n - 1) / 2 - to.d; return { ...to, line: way.slice(0, -n).map(map.out), end: map.out([0, 1].map((j) => p[j] + 2 * f * (q[j] - p[j]))) }; } // 線路の上のまま、駅の手前で止まる
+  let i = way.length - 1; while (i > 0 && Math.hypot(way[i][0] - at[0], way[i][1] - at[1]) < Math.max(4, to.d)) i--;
+  const L = Math.hypot(way[i][0] - at[0], way[i][1] - at[1]), b = [(way[i][0] - at[0]) / L, (way[i][1] - at[1]) / L]; // 目的地から見た、来た方
   const sea = land === 'left' ? [-b[1], b[0]] : land === 'right' ? [b[1], -b[0]] : null, [back, off] = sea ? [0.8, 0.6] : [1, 0];
-  return { line: way.slice(0, Math.max(1, i - 2 * d)).map(map.out), end: map.out([0, 1].map((j) => at[j] + d * (back * b[j] + off * (sea?.[j] ?? 0)))) };
+  return { ...to, line: way.slice(0, Math.max(1, i - Math.round(2 * to.d))).map(map.out), end: map.out([0, 1].map((j) => at[j] + to.d * (back * b[j] + off * (sea?.[j] ?? 0)))) };
 }
 
 export function direct(plan) {
   if (plan.circle) return circle(plan);
-  const { seconds, land = null, sights } = plan, start = offing(plan), stop = short(plan), body = stop ? [...stop.line, stop.end] : plan.line, line = start ? [start, ...body] : body, k = STYLE[plan.style ?? 'low'] ?? 1;
+  const { seconds, land = null, sights } = plan, start = offing(plan), stop = arrive(plan), body = stop ? [...stop.line, stop.end] : plan.line, line = start ? [start, ...body] : body, k = STYLE[plan.style ?? 'low'] ?? 1;
   const map = plane(line[line.length >> 1][1]), way = resample(line.map(map.in), 0.5), where = sights.map((s, i) => (i === 0 ? 0 : i === sights.length - 1 ? (way.length - 1) / 2 : nearest(way, map.in(s.at)) / 2));
   const calm = Math.min(1, seconds / 40);
-  const ends = sights.map((s, i) => (i === 0 ? { height: 1.3 * k, stay: 1.2 * calm, along: 6 * calm } : i === sights.length - 1 ? { height: 1.8 * k, stay: (stop ? 2.6 : 1.5) * calm, along: 4 * calm } : null));
+  const ends = sights.map((s, i) => (i === 0 ? { height: 1.3 * k, stay: 1.2 * calm, along: 6 * calm } : i === sights.length - 1 ? stop ? { height: stop.height * k, stay: SLOW[0] * calm, along: CREEP * stop.height * k } : { height: 1.8 * k, stay: 1.5 * calm, along: 4 * calm } : null));
 
   // 回る見どころを選ぶ。大事なものから順に、時間があり、隣の円と重ならないものだけ。
   const wish = sights.map((s, i) => { const d = s.act === 'along' ? ALONG : KINDS[s.kind] ?? (s.act === 'orbit' ? KINDS.town : null); return ends[i] || s.act === 'pass' || !d ? null : { ...d, i, r: d.along ? d.along / 2 : (d.round ?? ROUND) * d.height * k, rank: s.act === 'orbit' ? 0 : d.rank }; }).filter(Boolean).sort((a, b) => a.rank - b.rank || a.i - b.i);
   const chosen = [], time = SHARE * seconds;
   for (const w of wish) {
-    const clear = where[w.i] > 2.5 * w.r && where.at(-1) - where[w.i] > 2.5 * w.r && chosen.every((c) => Math.abs(where[c.i] - where[w.i]) > 2.5 * (c.r + w.r));
+    const clear = where[w.i] > 2.5 * w.r && where.at(-1) - where[w.i] > 2.2 * w.r && chosen.every((c) => Math.abs(where[c.i] - where[w.i]) > 2.5 * (c.r + w.r));
     if (clear && time / (chosen.length + 1) >= LEAST) chosen.push(w);
   }
   // 見どころを回り、間を飛ぶ。間が速くなりすぎるなら、大事でないもの、同じなら隣と近いものから、回らずに通り過ぎる。
   const room = (c) => Math.min(...chosen.filter((o) => o !== c).map((o) => Math.abs(where[o.i] - where[c.i])));
-  const crowded = () => [...chosen].sort((a, b) => b.rank - a.rank || room(a) - room(b))[0];
-  let out, rho;
-  for (;; chosen.splice(chosen.indexOf(crowded()), 1)) {
+  const last = ends.at(-1), crowded = () => [...chosen].sort((a, b) => b.rank - a.rank || room(a) - room(b))[0];
+  let out, rho, again = false;
+  for (;; again || chosen.splice(chosen.indexOf(crowded()), 1)) {
     const stay = Math.min(1, time / chosen.reduce((a, w) => a + w.stay, 1e-9));
     out = sights.map((s, i) => {
       const w = chosen.find((c) => c.i === i), base = { name: s.name, at: s.at };
-      if (ends[i]) return { ...base, ...ends[i], ...(s.look || (stop && i === sights.length - 1) ? { look: s.look ?? s.at } : i === 0 ? { look: s.at, swing: [0.1, 1.8] } : {}) };
-      return w ? { ...base, ...(w.along ? { along: w.along, ...(s.look ? { look: s.look } : {}) } : { kind: w.turn, r: w.r }), height: w.height * k, stay: w.stay * stay } : base;
+      if (ends[i]) return { ...base, ...ends[i], ...(stop && i === sights.length - 1 ? { look: s.at, swing: [SEEN * calm, 0] } : i === 0 ? { look: s.at, swing: [0.1, 1.8] } : {}) };
+      return w ? { ...base, ...(w.along ? { along: w.along, ...(s.look ? { look: s.look } : { look: s.at, short: BEFORE, swing: [3, 0.5] }) } : { kind: w.turn, r: w.r }), height: w.height * k, stay: w.stay * stay } : base;
     });
     // 途中でどれだけ高く上がるか。流れが速すぎない、いちばん低い飛び方を選ぶ。
     const stops = out.map((s, i) => ({ u: where[i], h: s.height, stay: s.stay })).filter((s) => s.stay !== undefined);
     rho = 0.5; while (rho < 1.6 && flow(stops, seconds, rho) > FLOW && peak(stops, rho + 0.02) < TOP) rho += 0.02;
-    while (rho > 0.16 && peak(stops, rho) > HIGH && flow(stops, seconds, rho - 0.02) < FLOW) rho -= 0.02; // 見どころの間がとても遠いときも、宇宙までは上がらない
-    if (!chosen.length || flow(stops, seconds, rho) < RUSH) break;
+    while (rho > 0.16 && peak(stops, rho) > HIGH && flow(stops, seconds, rho - 0.02) < FLOW + 0.2) rho -= 0.02; // 見どころの間がとても遠いときも、宇宙までは上がらない
+    if (!chosen.length || (flow(stops, seconds, rho) < RUSH && peak(stops, rho) < HIGH + 4)) break;
+    if (stop && last.stay > SLOW[1] * calm) { last.stay = SLOW[1] * calm; again = true; } else again = false;
   }
   return { seconds, line, exaggeration: 1, pitch: 75, rho, lean: land === 'left' ? -12 : land === 'right' ? 12 : 0, land, sights: out };
 }

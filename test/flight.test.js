@@ -29,6 +29,7 @@ test('言葉は、リンク、端末、英語の順に選ぶ', () => { assert.eq
 import { judge, SCREENS } from '../tools/judge.mjs';
 for (const [name, size] of Object.entries(SCREENS)) test(`${name}: 突端と街を、余裕をもって画面に留める`, () => {
   const j = judge(size);
+  assert.deepEqual(Object.keys(j.sights), ['知床岬', '網走', '宗谷岬']); // 急ぐために、岬を抜かさない
   for (const [k, s] of Object.entries(j.sights)) {
     assert.ok(s.held >= (k === '網走' ? 5 : 4), `${k} ${s.held}秒`); assert.ok(s.turn <= 45, `${k} 毎秒${s.turn}度`); assert.ok(s.near_km >= (k === '網走' ? 2 : 3) && s.near_km <= 7, `${k} ${s.near_km}km`);
   }

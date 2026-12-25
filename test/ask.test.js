@@ -1,4 +1,5 @@
 import { direct } from '../src/direct.js';
+import { compile } from '../src/compile.js'; import { lens } from '../src/lens.js'; import { onScreen, SCREENS } from '../tools/judge.mjs';
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { read, write, tongue } from '../src/ask.js'; import { atlas } from '../src/atlas.js'; import called from '../src/called.js'; import { gazetteer } from '../src/place.js'; import { planOf, explain, fixes } from '../src/plan.js'; import also from '../src/also.js'; import { railway } from '../src/rail.js'; import { short } from '../src/fit.js';
 const load = (f) => JSON.parse(readFileSync(new URL(`../data/${f}`, import.meta.url)));
@@ -74,7 +75,18 @@ test('線路で行けない頼みは、理由と直し方を出して止まる',
 });
 test('鉄道の旅は、着く駅の手前で、駅を見て終わる', async () => {
   const { plan: p } = await plan('#札幌から白老までJRで行きます'), f = direct(p), [a, b] = [f.line.at(-1), p.sights.at(-1).at], km = Math.hypot((a[0] - b[0]) * 82, (a[1] - b[1]) * 111);
-  assert.ok(km > 2.5 && km < 4.5, km); assert.deepEqual(f.sights.at(-1).look, b);
+  assert.ok(km > 0.9 && km < 1.4, km); assert.deepEqual(f.sights.at(-1).look, b);
+});
+test('目的地を早くから正面に捉え、速度を落として終わる', async () => {
+  for (const q of ['#根室から/知床岬/網走/宗谷岬/稚内まで/海岸線を/40秒で/飛べ', '#札幌から白老までJRで行きます', '#京都から姫路までJRで/飛べ', '#東京から名古屋まで/飛べ', '#高知から室戸岬まで海岸線を/飛べ', '#大阪から姫路城まで/飛べ']) for (const size of Object.values(SCREENS)) {
+    const { plan: p } = await plan(q), made = compile(direct(p), p.line, () => 0, { tilt: lens(...size).tilt }), P = made.poses, to = p.sights.at(-1).at, one = Math.round(1 / made.step);
+    const away = (e) => Math.hypot((to[0] - e.lng) * 111.32 * Math.cos(to[1] * Math.PI / 180), (to[1] - e.lat) * 111.13, e.alt / 1000), end = onScreen(P.at(-1), to, 0, size);
+    let held = 0; for (const e of [...P].reverse()) { const o = onScreen(e, to, 0, size); if (!o || Math.abs(o.x) > 0.4 || o.y < -0.6 || o.y > 0.35) break; held += made.step; }
+    assert.ok(held >= 4.9, `${q} ${held}秒`); assert.ok(Math.abs(end.x) < 0.1 && Math.abs(end.y) < 0.2, q);
+    if (p.sights.at(-1).small) assert.ok(away(P.at(-1)) < 1.8, `${q} ${away(P.at(-1))}km`);
+    const pace = (away(P.at(-one - 1)) - away(P.at(-1))) / away(P.at(-1)); assert.ok(pace > 0 && pace < 0.12, `${q} ${pace}`); // 終わりの1秒で、近づく割合
+    for (let i = P.length - 6 * one; i < P.length; i++) assert.ok(Math.abs(P[i].bearing - P[i - one].bearing) <= 36, q);
+  }
 });
 test('頼み方のページの例は、ぜんぶ飛べる', async () => {
   const links = [...readFileSync(new URL('../src/ask.html', import.meta.url), 'utf8').matchAll(/href="\.\.\/(#[^"]+)" target="_blank"/g)].map((m) => m[1]); assert.ok(links.length >= 8);
