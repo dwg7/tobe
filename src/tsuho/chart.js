@@ -4,7 +4,7 @@ import { curve } from './course.js';
 import { lens } from '../lens.js';
 import station from './station.json' with { type: 'json' };
 
-const RISE = 7, LOOK = 3.5, HOLD = 4;                       // 上がる秒、各地の記号を見る秒、書き終えてから見る秒
+const RISE = 7, LOOK = 3.5, HOLD = 4, REST = 2.5;           // 上がる秒、各地の記号を見る秒、書き終えてから見る秒、結びの後に黙る秒
 const SPEED = 9, LEAST = 3.5, GAP = 0.5, BRIEF = 0.7; // 1秒の字数、最短の秒数、間、読まずに書き込むだけの秒
 const BUDGET = 34, LONG = 70, JAPAN = [138, 37], NEAR = 2200; // 文を読む秒数の合計、文の長さの上限(縮めない)、日本からの近さ km
 const HARD = /着氷|霧|しけ|強い風/, SEA = /オホーツク海|日本海|日本の|三陸|関東|東海道|四国沖|東シナ海|沖縄|千島近海|北海道/;
@@ -18,8 +18,8 @@ const km = (a, b) => Math.hypot((a[0] - b[0]) * 111.3 * Math.cos(((a[1] + b[1]) 
 const ease = (x) => { const c = Math.min(1, Math.max(0, x)); return c * c * (3 - 2 * c); }, mix = (a, b, f) => a + (b - a) * f;
 const read = (text) => Math.max(LEAST, [...text].length / SPEED);
 
-/** 時刻の割り振り。返り値は { seconds, words: [{ text, from, to }], marks: [{ from, item }] }。時刻は、上がり始めてからの秒。 */
-export function timing(news, first = '') {
+/** 時刻の割り振り。返り値は { seconds, words: [{ text, from, to }], marks: [{ from, item }], close: 結びが始まる時 }。時刻は、上がり始めてからの秒。 */
+export function timing(news, first = '', last = '') {
   const rank = news.map((n, i) => ({ i, text: n.text, far: Math.min(...n.systems.slice(0, 1).map((s) => km(s.at, JAPAN)), HARD.test(n.text) && !n.at.length && SEA.test(n.text) ? 600 : Infinity) })).filter((r) => r.far < NEAR && [...r.text].length <= LONG).sort((a, b) => a.far - b.far);
   const said = new Set(); let left = BUDGET; for (const r of rank) if (read(r.text) <= left) { said.add(r.i); left -= read(r.text); }
   let t = RISE + LOOK; const words = first ? [{ text: first, from: 1.2, to: 1.2 + read(first) }] : [], marks = []; // first: 上がる間に読む、つなぎの文
@@ -28,7 +28,8 @@ export function timing(news, first = '') {
     marks.push({ from: t, item, said: said.has(i) ? read(item.text) : 0 });
     if (said.has(i)) { words.push({ text: item.text, from: t, to: t + read(item.text) }); t += read(item.text) + GAP; } else t += item.isobar ? 2 * BRIEF : BRIEF;
   });
-  return { seconds: Math.ceil(t + HOLD), words, marks };
+  const close = t + HOLD; if (last) { words.push({ text: last, from: close, to: close + read(last) }); t = close + read(last) - HOLD + REST; } // last: 結びの文。そのあと少し黙ってから終わる
+  return { seconds: Math.ceil(t + HOLD), words, marks, close };
 }
 
 /** 天気図のどこを映すか。はじめは日本、そのあと広く。w, h: 画面の大きさ。 */
@@ -45,6 +46,10 @@ export function rise(t, from, w, h) {
   const zoom = mix(from.zoom, to.zoom, k), scale = (z) => 2 ** -z, f = k >= 1 ? 1 : (scale(zoom) - scale(from.zoom)) / (scale(to.zoom) - scale(from.zoom)); // 引いた分だけ、中心を寄せる
   return { zoom, center: from.center.map((v, i) => mix(v, to.center[i], f)), pitch: from.pitch * (1 - ease(t / (RISE * 0.75))) + LEAN * out, bearing: from.bearing * (1 - k), elevation: (from.elevation ?? 0) * (1 - k) };
 }
+/** 結びの間に、どれだけ遠ざかったか(0から1)。 */
+export const leaving = (t, close) => ease((t - close) / 5);
+/** 結びでは、地球がまるごと見える所まで下がる。 */
+export const leave = (v, k, w, h) => ({ ...v, zoom: mix(v.zoom, Math.min(v.zoom, frameOf(w, h, [70, -25, 208, 75]).zoom), k), pitch: v.pitch * (1 - k) });
 /** 写真が天気図に変わる濃さ。 */
 export const cover = (t) => ease((t - RISE * 0.42) / (RISE * 0.3));
 

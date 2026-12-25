@@ -72,11 +72,11 @@ test('いまの通報: 実況天気図の電文から、低気圧、高気圧、
   const ends = [...sys.map((s) => s.at), ...fronts.filter((f) => f.kind === 'joined').map((f) => f.line.at(-1))]; for (const f of fronts) assert.ok(ends.some((e) => Math.hypot(e[0] - f.line[0][0], e[1] - f.line[0][1]) < 0.5), `${f.kind} ${f.line[0]}`); // どの前線も、低気圧か閉塞点から始まる(記号の向きが決まる)
   const t = timing(c.news); assert.ok(t.words.length >= 4 && t.seconds < 75, `${t.words.length} ${t.seconds}`); assert.equal(chartOf('<html>'), null);
 });
-test('冒頭: 放送原稿の言い方と順で始める。組み立てたものは、気象庁発表とは名乗らない', () => {
-  assert.ok(text.includes('気象庁発表の１２月２３日正午の気象通報です。') && text.includes('初めに今日正午の各地の天気は、') && text.includes('つづいて漁業気象です。')); // 手本
-  assert.deepEqual(opening({ date: [2026, 12, 25], hour: 13, chart: { date: [2026, 12, 25], hour: 9 }, news: [1] }, [2026, 12, 25]), { lines: ['気象庁の観測による、１２月２５日午後１時の、気象通報ツアーです。', '初めに、今日午後１時の各地の天気は、'], next: 'つづいて、午前９時の天気図です。' });
-  assert.deepEqual(opening({ date: [2026, 12, 23], news: [1] }, [2026, 12, 25]), { lines: ['気象庁発表の、１２月２３日正午の気象通報です。', '初めに、１２月２３日正午の各地の天気は、'], next: 'つづいて、漁業気象です。' });
+test('冒頭と結び: 放送の言い方と順で始め、終わる。組み立てたものは、気象庁発表とは名乗らない', () => {
+  assert.deepEqual(opening({ date: [2026, 12, 25], hour: 13, chart: { date: [2026, 12, 25], hour: 9 }, news: [1] }, [2026, 12, 25]), { lines: ['この時間は、気象庁の観測による、今日午後１時の気象通報ツアーをお伝えします。', 'はじめに、各地の天気です。'], last: '気象庁の観測による、今日午後１時の気象通報ツアーをお伝えしました。', next: 'つづいて、午前９時の天気図です。' });
+  const old = opening({ date: [2026, 12, 23], news: [1] }, [2026, 12, 25]); assert.equal(old.last, '気象庁発表の、１２月２３日正午の気象通報をお伝えしました。'); assert.equal(old.next, 'つづいて、漁業気象です。'); // 本物の原稿で飛ぶとき
   assert.match(opening({ date: [2026, 12, 26], hour: 0, chart: { date: [2026, 12, 25], hour: 21 }, news: [] }, [2026, 12, 26]).next, /１２月２５日午後９時/); assert.equal(hourOf(0), '午前０時');
+  const c = timing(made.news, 'つづいて、', '終わり。'), z = c.words.at(-1); assert.equal(z.text, '終わり。'); assert.equal(z.from, c.close); assert.ok(c.close > c.words.at(-2).to && c.seconds > z.to + 2);
   const f = course(list, { lead: 12.3 }), x = sail(f, f.line, () => 0); assert.equal(x.cues[0].from, 12.3); assert.ok(x.cues[0].to - x.cues[0].from >= 5.9); // 冒頭のぶん、飛び始めを延ばす
   for (let t = 0.1; t < 12.3; t += 0.1) assert.ok(back(t, 12.3) < back(t - 0.1, 12.3)); assert.equal(back(12.3, 12.3), 0);
 });
