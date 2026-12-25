@@ -35,7 +35,7 @@
 
 ### 気象通報ツアー
 
-**[/tobe/tsuho/](https://dwg7.unopengis.org/tobe/tsuho/)** を開くと、最新の気象通報を、石垣島から稚内まで読み上げの順に飛び回り、最後に天気図を描く。右上のボタンで、読み上げの声が出る（はじめは消してある）。頼みは書かなくてよい。約4分半、約90MB。くわしくは [docs/tsuho.md](docs/tsuho.md)。
+**[/tobe/tsuho/](https://dwg7.unopengis.org/tobe/tsuho/)** を開くと、いちばん新しい観測と天気図から組んだ気象通報を、石垣島から稚内まで読み上げの順に飛び回り、最後に天気図を描く。右上のボタンで、読み上げの声が出る（はじめは消してある）。頼みは書かなくてよい。約4分半、約90MB。くわしくは [docs/tsuho.md](docs/tsuho.md)。
 
 ### 見ているとき
 
@@ -111,6 +111,7 @@ flowchart TD
 | app.js | リンクの旅を、舞台に渡す | |
 | **気象通報（src/tsuho/）** | | |
 | bulletin.js | 気象庁の放送原稿を取り、各地の天気、船舶、漁業気象に分ける | 地図、時刻、画面 |
+| now.js | 気象庁の観測と実況天気図から、原稿と同じ形の通報を組む | 地図、画面 |
 | course.js | 各地を、読み上げの順に訪ねる飛び方を決め、軌道にする | 通信、画面 |
 | symbol.js | 日本式の天気記号を描く | 原稿、地図 |
 | chart.js | 天気図を、いつ、どこへ描くかを決めて描く | 通信、原稿の形 |
@@ -150,7 +151,7 @@ flowchart TD
 - 名所: [旅行ログ用データ](https://github.com/rtcode337/travel-log-data)（rtcode337）の観光地の表から、名前と位置だけを使って加工。もとは フリー百科事典『ウィキペディア（Wikipedia）』（CC BY-SA 4.0）と Wikidata（CC0）。`tools/make-spot.py` で `data/spot.json` を作る。
 - 政令指定都市の区: [Geolonia 住所データ](https://github.com/geolonia/japanese-addresses)（CC BY 4.0）を加工して `data/spot.json` に入れた。
 - 鉄道: [国土数値情報（鉄道データ）](https://nlftp.mlit.go.jp/ksj/gml/datalist/KsjTmplt-N02-2023.html)（国土交通省、CC BY 4.0）2024年度版を加工。`tools/make-rail.py` で作る。
-- 気象通報（/tsuho/）: [気象庁 漁業気象通報（放送原稿）](https://www.data.jma.go.jp/yoho/gyogyou/)を加工して天気図に描く。言葉は変えない。天気図の陸は Natural Earth（`tools/make-chart.py`）。
+- 気象通報（/tsuho/）: [気象庁 漁業気象通報（放送原稿）](https://www.data.jma.go.jp/yoho/gyogyou/)、[アメダス](https://www.jma.go.jp/bosai/amedas/)、[気象庁防災情報XML](https://xml.kishou.go.jp/)の地上実況図を加工して作る。天気図の陸は Natural Earth（`tools/make-chart.py`）。
 - カメラ: [michiyuki](https://github.com/dwg7/michiyuki)（CC0）。地図: MapLibre GL JS（BSD-3-Clause）。
 
 ## ライセンス

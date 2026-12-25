@@ -3,6 +3,7 @@ import { NavigationControl } from 'maplibre-gl';
 import { TileTachometerControl } from '../../vendor/tile-tachometer/control.ts';
 import { load, seaAround } from '../journey.js';
 import { latest } from './bulletin.js';
+import { now as current } from './now.js';
 import { course, visits, sail, cloudy } from './course.js';
 import { light } from '../album.js';
 import { timing, rise, cover, draw, saying } from './chart.js';
@@ -10,7 +11,7 @@ import { breathe, plunge } from './air.js';
 import { reading, sentence, degrees } from './speech.js';
 import { voice } from './voice.js';
 
-const SAY = { title: ([y, m, d]) => `気象通報ツアー\n${y}年${m}月${d}日 正午の気象通報から`, when: ([, m, d]) => `${m}月${d}日 正午の気象通報から`, none: '気象通報を取れませんでした。', odd: '気象通報を読めませんでした。', again: '電波のよい所で、もう一度開いてください。', later: '原稿の形が変わったのかもしれません。' };
+const at = (hour) => (hour === 12 ? '正午' : `${hour}時`), SAY = { title: (n) => `気象通報ツアー\n${n.date[0]}年${n.date[1]}月${n.date[2]}日 ${at(n.hour ?? 12)}の${n.hour === undefined ? '気象通報' : '観測'}から`, when: (n) => `${n.date[1]}月${n.date[2]}日 ${at(n.hour ?? 12)}の${n.hour === undefined ? '気象通報' : '観測'}から`, map: ({ date: [, m, d], hour }) => `${m}月${d}日 ${at(hour)}の天気図から`, none: '気象通報を取れませんでした。', odd: '気象通報を読めませんでした。', again: '電波のよい所で、もう一度開いてください。', later: '原稿の形が変わったのかもしれません。' };
 const LEAD = 0.25, TAIL = 0.15, FADE = 0.2, HOLD = 1;        // 地点の言葉を、着く何秒前から、離れて何秒後まで出すか。出入りの秒。着いた先の写真を、雲の中で待つ秒数の上限
 const BIG = () => Math.min(32, Math.max(19, innerWidth * 0.034)), SMALL = 9;                                  // 一行の字の大きさの上限と下限 px
 const GONE = 0.12;                                          // 移る間に、前の地点の天気が消える速さ(秒)
@@ -23,10 +24,10 @@ const $ = (id) => document.getElementById(id);
 
 export async function trip(_, __, named) {
   const say = SAY, stop = (why, how) => ({ stop: { why, how } });
-  const [news, land] = await Promise.all([latest().catch((e) => { console.error(e); return undefined; }), load('chart.json')]);
+  const [news, land] = await Promise.all([current().catch((e) => { console.error(e); return latest(); }).catch((e) => { console.error(e); return undefined; }), load('chart.json')]);
   if (news === undefined) return stop(say.none, say.again);
   const list = news ? visits(news.rows) : []; if (list.length < 5) return stop(say.odd, say.later);
-  named(say.title(news.date)); $('when').textContent = say.when(news.date); document.body.classList.add('news');
+  named(say.title(news)); const dates = [say.when(news), news.chart ? say.map(news.chart) : say.when(news)]; $('when').textContent = dates[0]; document.body.classList.add('news');
   const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, flight = course(list, { calm }), chart = timing(news.news), g = $('chart').getContext('2d');
   const grid = [...Array.from({ length: 19 }, (_, i) => [[60 + 10 * i, -20], [60 + 10 * i, 80]]), ...Array.from({ length: 11 }, (_, i) => [[60, -20 + 10 * i], [240, -20 + 10 * i]])];
   const shape = (type, coordinates) => ({ type: 'geojson', data: { type: 'Feature', properties: {}, geometry: { type, coordinates } } });
@@ -93,8 +94,8 @@ export async function trip(_, __, named) {
   return {
     plan: { line: flight.line }, left: '', flight, sea: await seaAround(flight.line),
     sheets: light, relief: 9, lod, path: sail,
-    sources: { land: shape('MultiPolygon', land), grid: shape('MultiLineString', grid) },
-    layers: [{ id: 'paper', type: 'background', paint: { 'background-color': PAPER, 'background-opacity': 0, 'background-opacity-transition': NOW } }, { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': LAND, 'fill-opacity': 0, 'fill-opacity-transition': NOW, 'fill-antialias': false } }, { id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': GRID, 'line-width': 1, 'line-opacity': 0, 'line-opacity-transition': NOW } }],
+    sources: { land: shape('MultiPolygon', land), grid: shape('MultiLineString', grid), isobar: shape('MultiLineString', (news.isobars ?? []).filter((b) => b.hPa % 20).map((b) => b.line)), bold: shape('MultiLineString', (news.isobars ?? []).filter((b) => b.hPa % 20 === 0).map((b) => b.line)) },
+    layers: [{ id: 'paper', type: 'background', paint: { 'background-color': PAPER, 'background-opacity': 0, 'background-opacity-transition': NOW } }, { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': LAND, 'fill-opacity': 0, 'fill-opacity-transition': NOW, 'fill-antialias': false } }, { id: 'grid', type: 'line', source: 'grid', paint: { 'line-color': GRID, 'line-width': 1, 'line-opacity': 0, 'line-opacity-transition': NOW } }, ...[['isobar', 0.9], ['bold', 2]].map(([id, w]) => ({ id, type: 'line', source: id, layout: { 'line-join': 'round' }, paint: { 'line-color': '#dfe9f1', 'line-width': w, 'line-opacity': 0, 'line-opacity-transition': NOW } }))],
     after: { seconds: chart.seconds, view: rise, cover },
     /** 軌道が決まったら呼ぶ。地点の言葉を出す時を決める。 */
     set(made, ground, map) {
@@ -108,9 +109,9 @@ export async function trip(_, __, named) {
       const now = performance.now() / 1000, dt = last ? Math.min(0.1, now - last) : 0; last = now; if (was !== null && t < was - 1) speaker.again(); was = t; if (playing && !calm) air += dt;
       const read = lineAt(t), part = follow(t, read, dt);
       const after = t - flight.seconds, line = after > 0 ? saying(chart.words, after) : null, seen = station(t, read, part); if (line && read) passage(read, part); breath(t, read, part, pose, map, dt);
-      $('news').style.opacity = 1; $('said').style.opacity = line ? line.seen : seen;
+      $('news').style.opacity = 1; const d = dates[+(after > 0 && cover(after) > 0.5)]; if ($('when').textContent !== d) $('when').textContent = d; $('said').style.opacity = line ? line.seen : seen;
       const o = after > 0 ? cover(after) : 0; if (!!o !== flat) { flat = !!o; map.setTerrain(flat ? null : { source: 'dem', exaggeration: 1 }); } // 天気図は平ら。地形の上に重ねると、変わる途中の絵が残る
-      if (o !== faded) { faded = o; map.setPaintProperty('paper', 'background-opacity', o); map.setPaintProperty('land', 'fill-opacity', o); map.setPaintProperty('grid', 'line-opacity', o); }
+      if (o !== faded) { faded = o; map.setPaintProperty('paper', 'background-opacity', o); map.setPaintProperty('land', 'fill-opacity', o); map.setPaintProperty('grid', 'line-opacity', o); for (const id of ['isobar', 'bold']) map.setPaintProperty(id, 'line-opacity', 0.55 * o); }
       if (!o && clean) return rate;
       sheet(g, 2); clean = !o;
       if (o) draw(g, after, news, chart.marks, (p) => { const q = map.project(p); return [q.x, q.y]; }, air);

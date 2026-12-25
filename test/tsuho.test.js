@@ -1,6 +1,7 @@
-// test/tsuho/1223.txt は、2026-12-23 正午の原稿(船舶の報告と海域の段落を一部省いた)。fronts.txt は 12-20 の漁業気象からの抜粋。出典: 気象庁。
+// test/tsuho/1223.txt は、2026-12-23 正午の原稿(船舶の報告と海域の段落を一部省いた)。fronts.txt は 12-20 の漁業気象からの抜粋。amedas.json は 12-25 正午の観測、chart.xml は同じ日の9時の実況天気図(等圧線を3本に減らし、線の点を間引いた)。出典: 気象庁。
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs';
 import { parse } from '../src/tsuho/bulletin.js'; import { visits, course, sail, cloudy, ride } from '../src/tsuho/course.js'; import { timing, swirl, seasIn } from '../src/tsuho/chart.js'; import { reading, degrees } from '../src/tsuho/speech.js'; import { choose } from '../src/tsuho/voice.js'; import { eye, leeward } from '../src/tsuho/air.js'; import { drawable } from '../src/tsuho/symbol.js';
+import { rowOf, rowsOf, chartOf } from '../src/tsuho/now.js';
 import station from '../src/tsuho/station.json' with { type: 'json' };
 const open = (f) => readFileSync(new URL(`tsuho/${f}`, import.meta.url), 'utf8'), text = open('1223.txt'), made = parse(text), bare = (s) => s.replace(/\s/g, '');
 const list = visits(made.rows), flight = course(list), m = sail(flight, flight.line, () => 0), chart = timing(made.news);
@@ -56,4 +57,17 @@ test('低気圧は左回りに吹き込み、高気圧は右回りに吹き出�
 });
 test('声は、遊びの声を避けて、日本語の落ち着いた声を選ぶ', () => {
   const v = (name, lang = 'ja-JP') => ({ name, lang, localService: true }); assert.equal(choose([v('Samantha', 'en-US'), v('Eddy (Japanese (Japan))'), v('Kyoko')]).name, 'Kyoko'); assert.equal(choose([v('Kyoko'), v('O-ren (Enhanced)', 'ja_JP')]).name, 'O-ren (Enhanced)'); assert.equal(choose([v('Samantha', 'en-US')]), undefined);
+});
+
+test('いまの通報: 観測から、放送原稿と同じ形の行を作る', () => {
+  const rows = rowsOf(JSON.parse(open('amedas.json'))), get = (n) => rows.find((r) => r.name === n); assert.equal(visits(rows).length, 30); assert.equal(visits(rows)[0].name, '石垣島'); assert.equal(visits(rows).at(-1).name, '富士山');
+  assert.equal(get('石垣島').text, '北北東 風力３ 雨 １７ｈＰａ ２４度'); assert.equal(get('潮岬').text, '南 風力４ 雨 ０５ｈＰａ １９度'); assert.equal(get('稚内').text, '北西 風力２ 雪 １５ｈＰａ ー７度'); assert.equal(get('大阪').text, '北 風力２ 天気不明 １０ｈＰａ ９度'); assert.equal(get('富士山').text, '気温ー７度'); assert.deepEqual(get('厳原').wind, { from: 315, force: 4 });
+  assert.equal(rowOf('相川', { wind: [0.2, 0], windDirection: [0, 0], temp: [-0.3, 0], weather: [13, 0] }).text, '風弱く にわか雨 気圧不明 ０度'); assert.equal(rowOf('相川', { temp: [null, 5] }).text, '風向風力不明 天気不明 気圧不明 気温不明');
+  assert.equal(reading(get('潮岬')).words.map((w) => w.text).join('|'), '潮岬では|南の風|風力４|雨|1005hPa|19℃'); for (const r of rows) assert.ok(!/undefined|NaN/.test(reading(r).text), r.text);
+});
+test('いまの通報: 実況天気図の電文から、低気圧、高気圧、前線、等圧線を読む', () => {
+  const c = chartOf(open('chart.xml')), sys = c.news.flatMap((n) => n.systems), fronts = c.news.flatMap((n) => n.fronts); assert.equal(c.at, '2026-12-25T09:00:00+09:00'); assert.equal(sys.length, 9); assert.equal(fronts.length, 7); assert.deepEqual(c.isobars.map((b) => b.hPa), [1024, 976, 1014]);
+  assert.equal(c.news.find((n) => n.systems[0]?.at[0] === 133.35).text, '北緯３３度、東経１３３度には、１０１０ｈＰａの低気圧があって、東北東へ毎時５５キロで進んでいます。'); assert.ok(c.news.some((n) => n.text.endsWith('西南西へゆっくり進んでいます。'))); assert.ok(c.news.some((n) => n.text.endsWith('高気圧があって、ほとんど停滞しています。')));
+  const ends = [...sys.map((s) => s.at), ...fronts.filter((f) => f.kind === 'joined').map((f) => f.line.at(-1))]; for (const f of fronts) assert.ok(ends.some((e) => Math.hypot(e[0] - f.line[0][0], e[1] - f.line[0][1]) < 0.5), `${f.kind} ${f.line[0]}`); // どの前線も、低気圧か閉塞点から始まる(記号の向きが決まる)
+  const t = timing(c.news); assert.ok(t.words.length >= 4 && t.seconds < 75, `${t.words.length} ${t.seconds}`); assert.equal(chartOf('<html>'), null);
 });

@@ -90,7 +90,7 @@ export function draw(g, t, { rows, ships }, marks, at, air = 0) {
     const [x, y] = at(s.at), k = some(from + 0.3 * i, 0.5); g.globalAlpha = k;
     const read = i ? 0 : now({ from, said }); spin(g, x, y, s.kind, k * (0.32 + 0.68 * read), air, 34 + 20 * read); g.globalAlpha = k; // どれも静かに回り、読んでいるものは大きく回る
     if (read && s.move) { arrow(g, x, y, s.move, INK[s.kind], read); g.globalAlpha = k; }
-    text(g, s.kind === 'high' ? '高' : s.name === '低気圧' ? '低' : '台', x, y - 4, 21, INK[s.kind], 700); text(g, s.hPa, x, y + 12, 10, '#fff'); g.globalAlpha = 1;
+    text(g, s.kind === 'high' ? '高' : /台風/.test(s.name) ? '台' : /熱帯/.test(s.name) ? '熱' : '低', x, y - 4, 21, INK[s.kind], 700); text(g, s.hPa, x, y + 12, 10, '#fff'); g.globalAlpha = 1;
   });
 }
 /** 時刻 t に出す言葉と、その濃さ。 */

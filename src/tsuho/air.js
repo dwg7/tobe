@@ -24,9 +24,9 @@ const cloud = () => { if (puff) return puff; puff = Object.assign(document.creat
 /** 天気ごとの、空の色(上から下へ)と、雲、雨、雪、霧、日ざしの量。にわか雨などは、ゆっくり強まったり弱まったりする。 */
 const LOOK = {
   快晴: { sun: 1 }, 晴: { sun: 0.75, cloud: 0.25 }, くもり: { dim: ['#59636e', 0.42, 0.24], cloud: 1 }, 雨: { dim: ['#1d2a3a', 0.5, 0.36], cloud: 0.6, rain: 1 },
-  雪: { dim: ['#aebccb', 0.42, 0.2], cloud: 0.4, snow: 1 }, 霧: { fog: 1 },
+  雪: { dim: ['#aebccb', 0.42, 0.2], cloud: 0.4, snow: 1 }, 霧: { fog: 1 }, 霧雨: { dim: ['#3a4654', 0.4, 0.26], fog: 0.45, rain: 0.4 }, みぞれ: { dim: ['#3c4a5a', 0.46, 0.3], cloud: 0.5, rain: 0.55, snow: 0.55 },
 };
-export const lookOf = (sky) => { const s = (sky ?? '').replace('にわか', ''); return LOOK[/^晴/.test(s) ? '晴' : s] ?? null; };
+export const lookOf = (sky) => { const s = (sky ?? '').replace(/^にわか|強し$/g, ''); return LOOK[/^晴/.test(s) ? '晴' : s] ?? null; };
 
 function light(g, w, h, look, k) {
   if (look.dim) { const [c, a, b] = look.dim, s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, c); s.addColorStop(1, c); g.globalAlpha = k * a; g.fillStyle = s; g.fillRect(0, 0, w, h * 0.5); g.globalAlpha = 1; const e = g.createLinearGradient(0, h * 0.5, 0, h), hex = (x) => c + Math.round(255 * k * x).toString(16).padStart(2, '0'); e.addColorStop(0, hex(a)); e.addColorStop(1, hex(b)); g.fillStyle = e; g.fillRect(0, h * 0.5, w, h * 0.5); }
@@ -56,8 +56,8 @@ function streaks(g, see, wind, k, force, ground, air, eyeAt) {
 /** 雨と雪は、目の前の空間に降らせる。横への流れは、画面から見た風下。 */
 function falling(g, w, h, look, k, side, air) {
   const n = Math.round((w * h) / 1500);
-  if (look.rain) { g.strokeStyle = `rgba(214,230,246,${0.42 * k})`; g.lineCap = 'round'; for (let i = 0; i < Math.min(340, n); i++) { const d = 0.45 + 0.55 * rnd(i, 1), y = mod(rnd(i, 2) + air * 1.5 * d, 1.15) * h - 0.1 * h, x = mod(rnd(i, 3) * 1.3 * w + side * 0.32 * y, 1.3 * w) - 0.15 * w, l = 32 * d; g.lineWidth = 0.7 + d; g.beginPath(); g.moveTo(x, y); g.lineTo(x + side * 0.32 * l, y + l); g.stroke(); } }
-  if (look.snow) { g.fillStyle = '#fff'; for (let i = 0; i < Math.min(220, n); i++) { const d = 0.35 + 0.65 * rnd(i, 1), y = mod(rnd(i, 2) + air * 0.12 * d, 1.1) * h - 0.05 * h, x = mod(rnd(i, 3) * 1.2 * w + side * 60 * air * d + 14 * Math.sin(air * 0.9 + i), 1.2 * w) - 0.1 * w; g.globalAlpha = k * (0.4 + 0.5 * d); g.beginPath(); g.arc(x, y, 0.8 + 2.4 * d, 0, TAU); g.fill(); } g.globalAlpha = 1; }
+  if (look.rain) { g.strokeStyle = `rgba(214,230,246,${0.42 * k})`; g.lineCap = 'round'; for (let i = 0; i < Math.min(340, n) * look.rain; i++) { const d = 0.45 + 0.55 * rnd(i, 1), y = mod(rnd(i, 2) + air * 1.5 * d, 1.15) * h - 0.1 * h, x = mod(rnd(i, 3) * 1.3 * w + side * 0.32 * y, 1.3 * w) - 0.15 * w, l = 32 * d; g.lineWidth = 0.7 + d; g.beginPath(); g.moveTo(x, y); g.lineTo(x + side * 0.32 * l, y + l); g.stroke(); } }
+  if (look.snow) { g.fillStyle = '#fff'; for (let i = 0; i < Math.min(220, n) * look.snow; i++) { const d = 0.35 + 0.65 * rnd(i, 1), y = mod(rnd(i, 2) + air * 0.12 * d, 1.1) * h - 0.05 * h, x = mod(rnd(i, 3) * 1.2 * w + side * 60 * air * d + 14 * Math.sin(air * 0.9 + i), 1.2 * w) - 0.1 * w; g.globalAlpha = k * (0.4 + 0.5 * d); g.beginPath(); g.arc(x, y, 0.8 + 2.4 * d, 0, TAU); g.fill(); } g.globalAlpha = 1; }
 }
 function fog(g, w, h, k, air) { const s = g.createLinearGradient(0, 0, 0, h), b = 0.03 * Math.sin(air * 0.4); s.addColorStop(0, `rgba(226,232,236,${0.72 * k})`); s.addColorStop(0.5, `rgba(222,229,234,${(0.62 + b) * k})`); s.addColorStop(1, `rgba(214,222,229,${0.24 * k})`); g.fillStyle = s; g.fillRect(0, 0, w, h); }
 /** 気温: 氷点下なら画面の縁が白く凍え、暑ければ縁が暖かく色づく。 */
@@ -69,7 +69,7 @@ function warmth(g, w, h, temp, k) { const cold = Math.min(1, Math.max(0, (3 - te
  */
 export function breathe(g, w, h, { row, at, ground, pose, fov, k, air, still }) {
   const see = eye(pose, at, fov, w, h), eyeAt = [(pose.lng - at[0]) * 111.32 * Math.cos((at[1] * Math.PI) / 180), (pose.lat - at[1]) * 111.13], base = ground / 1000, look = lookOf(row.sky), wave = /^にわか/.test(row.sky ?? '') ? 0.72 + 0.28 * Math.sin(air * 0.8) : 1, sky = k.sky * wave;
-  if (look && sky) { light(g, w, h, look, sky); if (look.cloud) clouds(g, w, h, see, sky, look.cloud, row.wind, base, air, eyeAt); if (look.fog) fog(g, w, h, sky, air); }
+  if (look && sky) { light(g, w, h, look, sky); if (look.cloud) clouds(g, w, h, see, sky, look.cloud, row.wind, base, air, eyeAt); if (look.fog) fog(g, w, h, sky * look.fog, air); }
   if (row.wind && k.wind) streaks(g, see, row.wind, k.wind, mix(0.6, row.wind.force, k.force), base, air, eyeAt);
   if (look && sky && !still && (look.rain || look.snow)) { const b = (pose.bearing * Math.PI) / 180, [x, y] = row.wind ? leeward(row.wind.from) : [0, 0]; falling(g, w, h, look, sky, (x * Math.cos(b) - y * Math.sin(b)) * Math.min(1.6, 0.25 + 0.22 * (row.wind?.force ?? 0)), air); }
   if (row.temp !== null && k.temp) warmth(g, w, h, row.temp, k.temp);
