@@ -203,5 +203,7 @@ export function title({ sights, land, rail, style, seconds, circle }, lang) {
 }
 /** 寄れなかった見どころの知らせ。 */
 export const leftOut = (skipped, lang) => (skipped.length ? (lang === 'ja' ? `場所が分からないか、道から遠いので、寄らなかった所: ${skipped.map((s) => s.ja ?? nameOf(s)).join('、')}` : `Not visited (place unknown, or too far from the route): ${skipped.map((s) => s.en ?? nameOf(s)).join(', ')}`) : '');
+/** 時間が足りずに見せられない見どころの知らせ。more: 全部見える秒数(なければ、秒数の問題ではない)。 */
+export const missed = (names, seconds, more, lang) => (names.length ? { text: lang === 'ja' ? `${more ? `${seconds}秒では、` : ''}見せられなかった所: ${names.map((n) => n.ja).join('、')}` : `Not shown${more ? ` in ${seconds} seconds` : ''}: ${names.map((n) => n.en).join(', ')}`, label: more ? (lang === 'ja' ? `${more}秒で、ぜんぶ見る` : `See it all in ${more} seconds`) : '' } : null);
 /** 空の旅の断り。 */
 export const aloft = (lang) => (lang === 'ja' ? '滑走路の位置と向きは、実物に合わせました。空の道は、実際の航路ではありません。' : 'The runways are real. The route between them is not an actual flight path.');

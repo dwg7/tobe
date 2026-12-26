@@ -15,3 +15,6 @@ const PLAN = {
 };
 /** line: 根室から稚内までの、海岸の少し沖の線(coast.json)。 */
 export const first = (line) => ({ ...PLAN, line: [PLAN.from, ...line] });
+/** 最初の一本を、見どころをぜんぶ見せる長さで飛ぶ頼み。40秒では入らない所を、飛び終えた後に示す。 */
+export const WHOLE = 60;
+export const whole = (lang) => { const n = PLAN.sights.map((s) => s.name[lang]); return { from: n[0], to: n.at(-1), along: 'coast', seconds: WHOLE, see: n.slice(1, -1).map((name) => ({ name, act: 'auto' })) }; };

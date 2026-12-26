@@ -15,7 +15,7 @@ import { notes } from './note.js';
 import { pick, words } from './words.js';
 
 /** 舞台: 旅(trip)を一つ受け取り、検査し、待ち、飛ばす。
- * trip(location, 言語, 題を出す関数) の返り値は { plan, sea, left } か { stop }。ほかに、あれば使うもの:
+ * trip(location, 言語, 題を出す関数) の返り値は { plan, sea, left } か { stop }。more: { label, href } 飛び終えた後に示す、別の道。ほかに、あれば使うもの:
  * flight 飛び方(なければ direct.js が決める)、sources と layers 写真の上に重ねる層、set(軌道) 軌道が決まったとき、show(時刻, 地図) 言葉と絵を自分で出す、
  * path 飛び方を軌道にする部品(ふだんは follow.js。なければ compile.js)、
  * sheets(縮尺のずれ) 写真の重ね方、relief 標高のいちばん細かい縮尺、lod 遠くをどれだけ粗くするか(MapLibre の calculateTileZoom)、
@@ -33,7 +33,7 @@ const stop = (why, how) => { document.body.dataset.state = 'stopped'; $('why').t
 // 0. 頼みを読み、何を見せるかを決める。飛べない頼みなら、ここで理由を出して止まる。
 const trip = await journey(location, lang, (title) => { document.title = $('ask').textContent = title; }).catch((e) => { console.error(e); return { stop: { why: say.map, how: say.again } }; });
 if (trip.stop) { $('ask').textContent = ''; stop(trip.stop.why, trip.stop.how); $('fix').append(...(trip.stop.fixes ?? []).map(({ label, href }) => Object.assign(document.createElement('a'), { textContent: label, href }))); await new Promise(() => {}); }
-const { plan, sea: seas } = trip; $('left').textContent = trip.left;
+const { plan, sea: seas } = trip; $('left').textContent = trip.left; if (trip.more) Object.assign($('more'), { textContent: trip.more.label, href: trip.more.href, hidden: false });
 const SEA = '#16405f', COARSE = 8, SIDE = 12000, PATIENCE = 6000, AHEAD = 12, GIVE_UP = 20000;
 const flight = trip.flight ?? direct(plan), after = trip.after, before = trip.before, whole = flight.seconds + (after?.seconds ?? 0);
 const log = { frames: [], marks: {} }; window.tobe = { log };

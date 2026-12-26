@@ -12,6 +12,7 @@ const STYLE = { low: 1, normal: 1.8, high: 3.5 };           // 高さの倍率
 const KINDS = {
   cape: { height: 1.7, stay: 4.8, turn: 'cape', rank: 1 }, peninsula: { height: 1.7, stay: 4.8, turn: 'cape', rank: 2 },
   town: { height: 1.3, stay: 5.8, turn: 'town', rank: 1 }, mountain: { height: 2.2, stay: 4.5, round: 3.6, turn: 'town', rank: 1 }, island: { height: 1.9, stay: 4.5, turn: 'town', rank: 2 },
+  lake: { height: 2.4, stay: 4.5, turn: 'town', rank: 2 },
 };
 const ALONG = { height: 1.3, stay: 3, along: 5, rank: 1 };    // 鉄道の途中の町など、回らずに線の上のまま、低くゆっくり通る所。along は、その間に進む km
 const BEFORE = 3.2;                                         // その町の、何 km 手前で低くなるか。真上ではなく、前に見ながら近づく
@@ -84,7 +85,7 @@ export function direct(plan) {
   for (;; again || chosen.splice(chosen.indexOf(crowded()), 1)) {
     const stay = Math.min(1, time / chosen.reduce((a, w) => a + w.stay, 1e-9));
     out = sights.map((s, i) => {
-      const w = chosen.find((c) => c.i === i), base = { name: s.name, at: s.at };
+      const w = chosen.find((c) => c.i === i), base = { name: s.name, at: s.at, what: s.kind };
       if (ends[i]?.leg) return { ...base, ...ends[i] };
       if (ends[i]) return { ...base, ...ends[i], ...(stop && i === sights.length - 1 ? { look: s.at, swing: [SEEN * calm, 0] } : i === 0 ? { look: s.at, swing: [0.1, 1.8] } : {}) };
       return w ? { ...base, ...(w.along ? { along: w.along, ...(s.look ? { look: s.look } : { look: s.at, short: BEFORE, swing: [3, 0.5] }) } : { kind: w.turn, r: w.r }), height: w.height * k, stay: w.stay * stay } : base;
