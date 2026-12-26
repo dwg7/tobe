@@ -17,7 +17,7 @@ import { pick, words } from './words.js';
 /** 舞台: 旅(trip)を一つ受け取り、検査し、待ち、飛ばす。
  * trip(location, 言語, 題を出す関数) の返り値は { plan, sea, left } か { stop }。ほかに、あれば使うもの:
  * flight 飛び方(なければ direct.js が決める)、sources と layers 写真の上に重ねる層、set(軌道) 軌道が決まったとき、show(時刻, 地図) 言葉と絵を自分で出す、
- * path 飛び方を軌道にする部品(なければ compile.js)、
+ * path 飛び方を軌道にする部品(ふだんは follow.js。なければ compile.js)、
  * sheets(縮尺のずれ) 写真の重ね方、relief 標高のいちばん細かい縮尺、lod 遠くをどれだけ粗くするか(MapLibre の calculateTileZoom)、
  * over(時刻, 地図) 地名のほかに、毎コマすること、
  * only: 画面の言葉を一つに決めるとき、その言語。

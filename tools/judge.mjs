@@ -1,6 +1,6 @@
 // 受入条件で採点する: npm run judge。基準は docs/acceptance.md。
 import { readFileSync } from 'node:fs';
-import { compile } from '../src/compile.js'; import { first } from '../src/flight.js'; import { direct } from '../src/direct.js'; import { lens } from '../src/lens.js';
+import { follow } from '../src/follow.js'; import { first } from '../src/flight.js'; import { direct } from '../src/direct.js'; import { lens } from '../src/lens.js';
 const { line } = JSON.parse(readFileSync(new URL('../src/coast.json', import.meta.url))), DEG = Math.PI / 180, PLAN = first(line);
 export const SCREENS = { 縦長: [375, 812], 横長: [1280, 720] };
 /** 地面の点が画面のどこに映るか。x と y は -1 から 1(右、上が正)。後ろなら null。 */
@@ -11,7 +11,7 @@ export function onScreen(eye, at, alt, [w, h]) {
   return z > 0 ? { x: right / z / f / (w / h), y: y / z / f } : null;
 }
 export function judge(size, ground = () => 0, plan = PLAN) {
-  const flight = direct(plan), made = compile(flight, plan.line, ground, { tilt: lens(...size).tilt }), poses = made.poses, dt = made.step, one = Math.round(1 / dt), out = {};
+  const flight = direct(plan), made = follow(flight, plan.line, ground, { tilt: lens(...size).tilt, size }), poses = made.poses, dt = made.step, one = Math.round(1 / dt), out = {};
   const rate = poses.map((p, i) => Math.abs((poses[Math.min(poses.length - 1, i + one / 2)].bearing - poses[Math.max(0, i - one / 2)].bearing)));
   for (const s of flight.sights.filter((s) => s.kind)) {
     let best = [0, 0], from = -1;
@@ -22,4 +22,4 @@ export function judge(size, ground = () => 0, plan = PLAN) {
   }
   return { made, flight, sights: out, turn: Math.round(Math.max(...rate)), at: +(rate.indexOf(Math.max(...rate)) * dt).toFixed(1), top_km: +Math.max(...made.heights).toFixed(1) };
 }
-if (process.argv[1]?.endsWith('judge.mjs')) for (const [k, v] of Object.entries(SCREENS)) { const { made, flight, sights, ...rest } = judge(v); console.log(k, { ...rest, rho: +flight.rho.toFixed(2), flow: +made.flow.toFixed(2) }, made.cues.map((c) => `${c.name.ja} ${c.from.toFixed(1)}-${c.to.toFixed(1)}`).join('  ')); console.table(sights); }
+if (process.argv[1]?.endsWith('judge.mjs')) for (const [k, v] of Object.entries(SCREENS)) { const { made, flight, sights, ...rest } = judge(v); console.log(k, { ...rest, way: made.way }, made.cues.map((c) => `${c.name.ja} ${c.from.toFixed(1)}-${c.to.toFixed(1)}`).join('  ')); console.table(sights); }
